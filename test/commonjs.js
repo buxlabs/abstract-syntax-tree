@@ -10,7 +10,8 @@ const evaluate = (modules, options) => {
   const source = generate(bundle(modules.entry, { modules, ...options }))
   return execFileSync(process.execPath, ["--input-type=module", "--eval", source], {
     encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" }
   }).trim()
 }
 
