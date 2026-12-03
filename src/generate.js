@@ -1,5 +1,26 @@
 const astring = require("astring")
 
+// astring prints a module name by reading `name`, which a string name such as
+// `export { a as "a b" }` does not have, so it is handed over as one.
+function moduleName(node) {
+  if (!node || node.type !== "Literal") return node
+  const name = node.raw ?? JSON.stringify(node.value)
+  return { ...node, type: "Identifier", name }
+}
+
+function moduleSpecifier(node) {
+  return {
+    ...node,
+    imported: moduleName(node.imported),
+    local: moduleName(node.local),
+    exported: moduleName(node.exported),
+  }
+}
+
+function withSpecifiers(node) {
+  return { ...node, specifiers: node.specifiers.map(moduleSpecifier) }
+}
+
 const generator = {
   JSXElement(node, state) {
     state.write("<")
@@ -55,6 +76,17 @@ const generator = {
     state.write("}")
   },
   ...astring.GENERATOR,
+  ImportDeclaration(node, state) {
+    astring.GENERATOR.ImportDeclaration.call(this, withSpecifiers(node), state)
+  },
+  ExportNamedDeclaration(node, state) {
+    const printable = node.declaration ? node : withSpecifiers(node)
+    astring.GENERATOR.ExportNamedDeclaration.call(this, printable, state)
+  },
+  ExportAllDeclaration(node, state) {
+    const printable = { ...node, exported: moduleName(node.exported) }
+    astring.GENERATOR.ExportAllDeclaration.call(this, printable, state)
+  },
 }
 
 module.exports = function generate(tree, options = {}) {

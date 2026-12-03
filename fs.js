@@ -1,4 +1,5 @@
 const fs = require('node:fs')
+const { isBuiltin } = require('node:module')
 const path = require('node:path')
 
 const EXTENSIONS = ['', '.js', '.mjs']
@@ -65,7 +66,8 @@ function resolver ({ packages = false } = {}) {
   return function resolve (specifier, importer) {
     if (bare(specifier)) {
       if (!packages) return null
-      if (specifier.startsWith('node:')) return null
+      // Builtins can be named with or without the prefix.
+      if (specifier.startsWith('node:') || isBuiltin(specifier)) return null
       const id = installed(specifier, importer)
       return id === undefined ? undefined : real(id)
     }

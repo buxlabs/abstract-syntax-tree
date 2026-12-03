@@ -86,3 +86,8 @@ test("it works for an array of nodes", () => {
   const source = generate(binaryExpression)
   assert.deepEqual(source, '"foo" + "bar" + "baz"')
 })
+
+test("it returns anything that is not an array expression", () => {
+  const literal = new Literal({ value: "a" })
+  assert.equal(toBinaryExpression(literal), literal)
+})

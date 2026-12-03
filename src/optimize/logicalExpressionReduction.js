@@ -28,9 +28,9 @@ function literal (value) {
 }
 
 function serialize (value) {
+  if (Number.isNaN(value)) return identifier('NaN')
   switch (value) {
     case Infinity: return identifier('Infinity')
-    case NaN: return identifier('NaN')
     case undefined: return identifier('undefined')
     case null: return identifier('null')
     default: return literal(value)

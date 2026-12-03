@@ -21,3 +21,9 @@ test("it works with a shorthand syntax", () => {
   assert.deepEqual(node.callee.type, "Identifier")
   assert.deepEqual(node.callee.name, "foo")
 })
+
+test("it keeps arguments that are already nodes", () => {
+  const argument = { type: "Literal", value: 1 }
+  const node = new CallExpression("foo", [argument])
+  assert.equal(node.arguments[0], argument)
+})

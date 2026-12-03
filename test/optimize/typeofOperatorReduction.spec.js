@@ -36,3 +36,12 @@ test("typeofOperatorReduction", () => {
   tree.replace(typeofOperatorReduction)
   assert.deepEqual(tree.source, 'const foo = "object";\n')
 })
+
+test("typeofOperatorReduction: treats a null identifier as null", () => {
+  const node = {
+    type: "UnaryExpression",
+    operator: "typeof",
+    argument: { type: "Identifier", name: "null" },
+  }
+  assert.deepEqual(typeofOperatorReduction(node), { type: "Literal", value: "object" })
+})

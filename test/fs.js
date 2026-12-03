@@ -222,3 +222,25 @@ test("fs: reports a package that is not installed", () => {
     /Cannot resolve "missing-package"/
   )
 })
+
+test("fs: keeps the resolved path when it cannot be made real", (t) => {
+  const root = project({ "a.js": "" })
+  t.mock.method(fs, "realpathSync", () => {
+    throw new Error("EACCES")
+  })
+  assert.equal(resolve("./a.js", path.join(root, "entry.js")), path.join(root, "a.js"))
+})
+
+test("fs: leaves a builtin without the node: prefix as an import", () => {
+  const resolve = resolver({ packages: true })
+  for (const specifier of ["path", "fs/promises", "node:path"]) {
+    assert.equal(resolve(specifier, "entry.js"), null)
+  }
+})
+
+test("fs: bundles a module that imports a builtin without the node: prefix", () => {
+  const root = project({ "entry.js": 'import path from "path"; path' })
+  const entry = path.join(root, "entry.js")
+  const tree = bundle(modules(entry), { entry, modules, resolve: resolver({ packages: true }) })
+  assert.equal(output(tree), 'import path from "path"; path;')
+})

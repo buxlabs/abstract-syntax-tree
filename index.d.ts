@@ -460,6 +460,36 @@ interface BundleOptions extends GraphOptions {
   cycles?: "allow" | "throw"
 }
 
+interface Metrics {
+  /**
+   * Complexity, counted two ways. Both are summed over the whole tree
+   */
+  complexity: {
+    /**
+     * How hard the code is to follow: breaks in the linear flow, each costing
+     * more the deeper it nests. else, a switch and a run of the same logical
+     * operator cost one each. Recursion is not counted
+     */
+    cognitive: number
+    /**
+     * How many paths run through the code: one, plus one for every branch and
+     * short circuit
+     */
+    cyclomatic: number
+  }
+  /**
+   * The deepest nesting of control flow. An else if does not nest, and
+   * functions do not reset the count. Zero without control flow
+   */
+  depth: number
+  /**
+   * Lack of cohesion of methods (LCOM4) of the worst class: the number of
+   * groups its methods fall into when joined by shared fields or calls. One is
+   * cohesive; zero means there was no class
+   */
+  cohesion: number
+}
+
 interface Graph {
   /**
    * The id of the entry module
@@ -613,6 +643,11 @@ declare class AbstractSyntaxTree {
    * Removes unused, side effect free declarations from the tree
    */
   static prune(tree: Node): Node
+
+  /**
+   * Measures complexity, nesting depth and class cohesion
+   */
+  static metrics(tree: Node | string): Metrics
 
   /**
    * Bundles the entry module and everything it imports into a single program.
@@ -863,6 +898,11 @@ declare class AbstractSyntaxTree {
    * Removes unused, side effect free declarations from the tree
    */
   prune(): Node
+
+  /**
+   * Measures complexity, nesting depth and class cohesion
+   */
+  metrics(): Metrics
 
   /**
    * Bundles the entry module and everything it imports into a single program.

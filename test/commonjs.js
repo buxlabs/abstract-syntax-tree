@@ -3,6 +3,7 @@ const assert = require("node:assert")
 const { execFileSync } = require("node:child_process")
 const AbstractSyntaxTree = require("..")
 const { generate, bundle, graph } = AbstractSyntaxTree
+const commonjs = require("../src/graph/commonjs")
 
 const output = (tree) => generate(tree).replace(/\s+/g, " ").trim()
 const run = (modules, options) => output(bundle(modules.entry, { modules, ...options }))
@@ -253,4 +254,45 @@ test("commonjs: keeps the meaning of a module that shadows require", () => {
     evaluate({ entry: 'function require (name) { return name.length }\nconsole.log(require("abc"))' }),
     "3"
   )
+})
+
+// ---------------------------------------------------------------------------
+// shapes that are only partly static
+// ---------------------------------------------------------------------------
+
+const convert = (source) => {
+  const tree = AbstractSyntaxTree.parse(source)
+  commonjs(tree, "./a.js")
+  return output(tree)
+}
+
+test("commonjs: ignores assignments that are not exports", () => {
+  for (const source of ['module["exports"] = 1', "a.b.c = 1", "module.foo = 1", "foo.bar = 1"]) {
+    assert.equal(commonjs(AbstractSyntaxTree.parse(source), "./a.js"), false)
+  }
+})
+
+test("commonjs: avoids a name that is already taken", () => {
+  assert.equal(
+    convert('const { a } = require("./b.js"); const object$cjs = 1; const object$cjs$1 = 2'),
+    'import object$cjs$2 from "./b.js"; const {a} = object$cjs$2; const object$cjs = 1; const object$cjs$1 = 2;'
+  )
+})
+
+test("commonjs: imports the whole value for an array pattern", () => {
+  assert.equal(
+    convert('const [a] = require("./b.js")'),
+    'import array$cjs from "./b.js"; const [a] = array$cjs;'
+  )
+})
+
+test("commonjs: only names the statically known keys of an exported object", () => {
+  assert.equal(
+    convert('const a = 1; module.exports = { ...b, [c]: a, get d () { return a }, "e": a, f: 2, g: h, i: a }'),
+    'const a = 1; export default { ...b, [c]: a, get d() { return a; }, "e": a, f: 2, g: h, i: a }; export {a as i};'
+  )
+})
+
+test("commonjs: refuses a named export that shadows a declaration", () => {
+  assert.throws(() => convert("const a = 1; exports.a = 2"), /"exports\.a" shadows a declaration/)
 })

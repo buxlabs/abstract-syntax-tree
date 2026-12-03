@@ -286,3 +286,31 @@ test("graph: records dependencies with their specifier and id", () => {
     ]
   )
 })
+
+test("graph: works without any modules", () => {
+  assert.deepEqual(graph("const a = 1").order, ["entry"])
+})
+
+test("graph: lists the external dependencies of a module", () => {
+  const result = run('import "react"; import "./a.js"', { "./a.js": "" })
+  assert.deepEqual(result.modules.get("entry").external.map((item) => item.specifier), ["react"])
+})
+
+test("graph: throws when a resolved id has no source", () => {
+  assert.throws(() => run('import "a"', {}, { resolve: () => "nope" }), /Cannot resolve "nope"/)
+})
+
+test("graph: treats an absolute specifier as a path", () => {
+  const result = run('import "/lib/a"', { "/lib/a.js": "" })
+  assert.deepEqual(result.order, ["/lib/a.js", "entry"])
+})
+
+test("graph: accepts a function deciding what is external", () => {
+  const result = run('import "./a.js"', {}, { external: (specifier) => specifier === "./a.js" })
+  assert.deepEqual(result.externals, ["./a.js"])
+})
+
+test("graph: ignores an external option it does not understand", () => {
+  const result = run('import "./a.js"', { "./a.js": "" }, { external: "./a.js" })
+  assert.deepEqual(result.externals, [])
+})

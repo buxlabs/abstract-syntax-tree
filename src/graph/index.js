@@ -80,8 +80,6 @@ module.exports = function graph (tree, options = {}) {
   }
 
   function get (id) {
-    const existing = modules.get(id)
-    if (existing) return existing
     const parsed = read(id)
     if (!parsed) throw new Error(`Cannot resolve "${id}"`)
     // CommonJS is normalized into modules syntax first, so its requires are

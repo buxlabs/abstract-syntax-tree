@@ -9,7 +9,7 @@
 - [parse](#parse), [transform](#replace) and [generate](#generate) code with a single dependency
 - offers both [functional](#functional-programming-style) and [class](#object-oriented-programming-style) interfaces
 - built-in ast <-> js types helpers - [serialize](#serialize) and [template](#template)
-- built-in [find](#find), [has](#has), [scope](#scope) analysis, [rename](#rename), [prune](#prune), [graph](#graph) and [bundle](#bundle)
+- built-in [find](#find), [has](#has), [scope](#scope) analysis, [rename](#rename), [prune](#prune), [graph](#graph), [bundle](#bundle) and [metrics](#metrics)
 - reads [CommonJS](#commonjs) as well as modules, and no filesystem access unless you opt in with [abstract-syntax-tree/fs](#reading-from-disk)
 - built-in transformations like [append](#append), [prepend](#prepend)
 - 25+ methods total
@@ -609,6 +609,34 @@ const entry = 'import add from "./math.js"\nconsole.log(add(1, 2))'
 console.log(generate(bundle(entry, { modules })))
 // function add(a, b) { return a + b; }
 // console.log(add(1, 2));
+```
+
+#### metrics
+
+Measures a tree and returns three results: how complex it is, counted two ways, how deeply its control flow nests and how well its classes hold together. It takes a tree or a source string.
+
+```js
+const { metrics } = require("abstract-syntax-tree")
+
+metrics("function sign (a) { if (a > 0) { return 1 } return a < 0 ? -1 : 0 }")
+// { complexity: { cognitive: 2, cyclomatic: 3 }, depth: 1, cohesion: 0 }
+```
+
+- `complexity.cyclomatic` counts the paths through the code: one, plus one for every `if`, loop, `catch`, `case` (not `default`), `?:`, `&&`, `||`, `??` and logical assignment. It is summed over the whole tree, so it grows with the amount of code as well as with how tangled it is.
+- `complexity.cognitive` is cognitive complexity, which scores how hard code is to follow rather than how many paths it has. An `if`, `?:`, loop, `switch` or `catch` costs one plus how deeply it is nested, so the same branch is worth more inside a loop. An `else` or `else if` costs a flat one, a `switch` costs one however many cases it has, a run of the same logical operator costs one (`a && b && c`) and each change of operator costs another (`a && b || c`), and a labeled `break` or `continue` costs one. A function adds a nesting level only when it sits inside another function, so a top level callback is scored like the code around it. Recursion is not counted. It is summed over the whole tree, like cyclomatic.
+- `depth` is how deeply control flow nests: `if`, loops, `switch` and `try`. An `else if` continues its chain instead of nesting, and functions do not reset the count, so a callback inside a loop is as deep as the loop around it. Zero means no control flow at all.
+- `cohesion` is the lack of cohesion of methods (LCOM4): how many groups a class falls apart into when methods are joined by sharing a field through `this` or by calling each other. One means every method belongs together; two or more means the class could be split without cutting anything. Constructors and static methods are left out, arrow function class fields count as methods, and a getter and its setter are one property. With several classes the worst one is reported, and `0` means there was no class to measure.
+
+```js
+const { metrics } = require("abstract-syntax-tree")
+
+const source = `class Counter {
+  constructor () { this.count = 0 }
+  increment () { this.count++ }
+  reset () { this.count = 0 }
+  format (value) { return "#" + value }
+}`
+console.log(metrics(source).cohesion) // 2: format shares nothing with the other methods
 ```
 
 `module.exports = { a, b }` becomes a default export *and* named exports for the keys that can be read statically, the same thing Node does, so both import styles work and unused names still shake out:

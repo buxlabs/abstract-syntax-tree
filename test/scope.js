@@ -2,6 +2,7 @@ const test = require("node:test")
 const assert = require("node:assert")
 const AbstractSyntaxTree = require("..")
 const { parse, scope } = AbstractSyntaxTree
+const Scope = require("../src/scope/Scope")
 
 const names = (list) => list.map((item) => item.name)
 const child = (parent, type) => parent.children.find((item) => item.type === type)
@@ -925,4 +926,36 @@ test("scope: uses a single binding for a let declared in a loop head", () => {
   const loop = root.children[0]
   assert.equal(loop.bindings.filter((binding) => binding.name === "i").length, 1)
   assert.equal(loop.getBinding("i").references.length, 3)
+})
+
+test("scope: skips holes in an assignment pattern", () => {
+  const root = scope(parse("let a; [, a] = b"))
+  assert.equal(root.getBinding("a").references.length, 1)
+})
+
+test("scope: reads computed keys in an assignment pattern", () => {
+  const root = scope(parse("let a, k; ({ [k]: a } = b)"))
+  assert.equal(root.getBinding("k").references.length, 1)
+})
+
+test("scope: visits a declaration target that is not a pattern", () => {
+  const tree = parse("const a = 1")
+  tree.body[0].declarations[0].id = {
+    type: "MemberExpression",
+    object: { type: "Identifier", name: "b" },
+    property: { type: "Identifier", name: "c" },
+    computed: false,
+  }
+  assert.deepEqual(names(scope(tree).globals), ["b"])
+})
+
+test("scope: ignores a missing statement", () => {
+  const tree = parse("a")
+  tree.body.unshift(null)
+  assert.deepEqual(names(scope(tree).globals), ["a"])
+})
+
+test("scope: a detached scope holds its own variables", () => {
+  const detached = new Scope("block", null, null)
+  assert.equal(detached.variableScope, detached)
 })

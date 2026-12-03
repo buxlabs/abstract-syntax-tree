@@ -353,3 +353,11 @@ test("uses custom toAST method when available", () => {
     "2"
   )
 })
+
+test("template: from buffer", () => {
+  assert.deepEqual(convert(Buffer.from("hi")), 'new Buffer("aGk=", "base64")')
+})
+
+test("template: rejects a type it cannot convert", () => {
+  assert.throws(() => template(Symbol("a")), /Unsupported type to convert to AST/)
+})

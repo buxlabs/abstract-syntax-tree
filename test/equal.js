@@ -114,3 +114,11 @@ test("equal: checks arrays", () => {
   assert(equal(email, { to: ["myfriend@example.com", "boss@example.com"] }))
   assert(!equal(email, { to: ["myfriend@example.com", "you@example.com"] }))
 })
+
+test("equal: does not match a nested key that is missing", () => {
+  assert(!equal({ a: {} }, { "a.b.c": 1 }))
+})
+
+test("equal: does not match a list against a value that is not a list", () => {
+  assert(!equal({ a: 1 }, { a: [1] }))
+})

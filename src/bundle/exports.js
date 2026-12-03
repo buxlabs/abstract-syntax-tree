@@ -148,13 +148,21 @@ module.exports = function prepare (module, fallback) {
 module.exports.text = name
 
 function same (a, b) {
-  return a.module === b.module && a.local === b.local
+  return a.module === b.module && a.local === b.local &&
+    a.source === b.source && a.imported === b.imported
 }
 
-// Follows an exported name to the module that actually declares it, through any
+function add (list, item) {
+  if (!list.some((other) => same(other, item))) list.push(item)
+}
+
+// Follows an exported name towards the module that declares it, through any
 // number of re-exports. A star never carries a default, and two stars offering
 // the same name make it ambiguous, so it is excluded rather than guessed at.
-function resolve (module, exported, lookup, seen = new Set()) {
+// When the only way left leads into a package star, the packages that may have
+// the name come back as `guesses`, so that a declaration found along another
+// path still takes precedence.
+function trace (module, exported, lookup, seen) {
   const key = module.id + " " + exported
   if (seen.has(key)) return null
   seen.add(key)
@@ -164,21 +172,46 @@ function resolve (module, exported, lookup, seen = new Set()) {
     if (entry.kind === 'local') return { module, local: entry.local }
     const target = lookup(module, entry.source)
     if (!target) return { external: true, source: entry.source, imported: entry.imported }
-    return resolve(target, entry.imported, lookup, seen)
+    return trace(target, entry.imported, lookup, seen)
   }
 
   if (exported === 'default') return null
 
   const found = []
+  const guesses = []
   for (const source of module.stars) {
     const target = lookup(module, source)
-    if (!target) continue
-    const result = resolve(target, exported, lookup, seen)
-    if (result && !found.some((item) => same(item, result))) found.push(result)
+    if (!target) {
+      add(guesses, { source, imported: exported })
+      continue
+    }
+    const result = trace(target, exported, lookup, seen)
+    if (!result) continue
+    if (result.guesses) {
+      for (const guess of result.guesses) add(guesses, guess)
+    } else {
+      add(found, result)
+    }
   }
-  if (found.length === 0) return null
   if (found.length > 1) return { ambiguous: true }
-  return found[0]
+  if (found.length === 1) return found[0]
+  return guesses.length > 0 ? { guesses } : null
+}
+
+// A package's names are only known once it loads. With a single package to ask
+// the name has to come from there, and the engine reports it if it does not.
+// With several there is no telling which, so they are returned as `unknown`.
+function resolve (module, exported, lookup) {
+  const result = trace(module, exported, lookup, new Set())
+  if (!result || !result.guesses) return result
+  if (result.guesses.length === 1) return { external: true, ...result.guesses[0] }
+  return { unknown: result.guesses.map((guess) => guess.source) }
+}
+
+// Why a name that several packages may provide cannot be linked.
+function undecidable (exported, sources) {
+  const list = sources.map((source) => `"${source}"`).join(', ')
+  return new Error(`Cannot tell which package provides "${exported}": ${list}`)
 }
 
 // Every name a module exports, including the ones it forwards with a star.
@@ -197,4 +230,18 @@ function keys (module, lookup, seen = new Set()) {
 }
 
 module.exports.resolve = resolve
+module.exports.undecidable = undecidable
 module.exports.keys = keys
+
+// The packages a module forwards with a star, however many modules the star
+// passes through on the way. What they provide is only known once they load.
+function forwarded (module, lookup, seen = new Set()) {
+  if (seen.has(module.id)) return []
+  seen.add(module.id)
+  return module.stars.flatMap((source) => {
+    const target = lookup(module, source)
+    return target ? forwarded(target, lookup, seen) : [source]
+  })
+}
+
+module.exports.forwarded = forwarded

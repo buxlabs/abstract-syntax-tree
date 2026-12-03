@@ -80,7 +80,10 @@ module.exports = function prune (tree) {
     if (nodes.size === 0) break
     const before = size(tree)
     remove(tree, (node) => (nodes.has(node) ? null : node))
+    // Guards against looping forever if a removal ever fails to shrink the tree.
+    /* node:coverage disable */
     if (size(tree) >= before) break
+    /* node:coverage enable */
   }
   return tree
 }

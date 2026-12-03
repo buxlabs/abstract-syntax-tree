@@ -3,6 +3,7 @@ const assert = require("node:assert")
 const { execFileSync } = require("node:child_process")
 const AbstractSyntaxTree = require("..")
 const { parse, generate, bundle } = AbstractSyntaxTree
+const { allocate } = require("../src/bundle/deconflict")
 
 const output = (tree) => generate(tree).replace(/\s+/g, " ").trim()
 const run = (modules, options) => output(bundle(modules.entry, { modules, ...options }))
@@ -619,5 +620,581 @@ test("bundle: keeps the meaning of a moved nested binding", () => {
       "./a.js": "export const x = 99"
     }),
     "1,99"
+  )
+})
+
+// ---------------------------------------------------------------------------
+// less common shapes
+// ---------------------------------------------------------------------------
+
+test("bundle: exports the names declared by a destructuring pattern", () => {
+  assert.equal(
+    run({
+      entry: 'export const [, a = 1, ...b] = c; export const { d, e: [f], ...g } = h'
+    }, { treeshake: false }),
+    "const [, a = 1, ...b] = c; const {d, e: [f], ...g} = h; export {a, b, d, f, g};"
+  )
+})
+
+test("bundle: keeps export names that are not identifiers", () => {
+  assert.equal(
+    run({ entry: 'const a = 1; export { a as "a b" }' }),
+    'const a = 1; export {a as "a b"};'
+  )
+})
+
+test("bundle: quotes a namespace key that is not an identifier", () => {
+  assert.match(
+    run({
+      entry: 'import * as ns from "./a.js"; console.log(ns)',
+      "./a.js": 'const a = 1; export { a as "a b" }'
+    }),
+    /"a b"/
+  )
+})
+
+test("bundle: keeps an external import of a name that is not an identifier", () => {
+  assert.equal(
+    run({ entry: 'import { "a b" as c } from "pkg"; c' }),
+    'import {"a b" as c} from "pkg"; c;'
+  )
+})
+
+test("bundle: keeps an external namespace import", () => {
+  assert.equal(
+    run({ entry: 'import * as ns from "pkg"; ns.a()' }),
+    'import * as ns from "pkg"; ns.a();'
+  )
+})
+
+test("bundle: finds a free name for a namespace re-export", () => {
+  assert.match(
+    run({
+      entry: 'const ns = 1; const ns$1 = 2; export * as ns from "./a.js"; console.log(ns, ns$1)',
+      "./a.js": "export const a = 1"
+    }),
+    /export \{ns\$2 as ns\}/
+  )
+})
+
+test("bundle: resolves a name that two stars take from the same module", () => {
+  assert.equal(
+    run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "./b.js"; export * from "./c.js"',
+      "./b.js": 'export * from "./d.js"',
+      "./c.js": 'export * from "./d.js"',
+      "./d.js": "export const x = 1"
+    }),
+    "const x = 1; x;"
+  )
+})
+
+test("bundle: rejects a name that is only re-exported in a circle", () => {
+  assert.throws(
+    () => run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export { x } from "./b.js"',
+      "./b.js": 'export { x } from "./a.js"'
+    }),
+    /"x" is not exported by "\.\/a\.js"/
+  )
+})
+
+test("bundle: lists the names of modules that star each other once", () => {
+  assert.match(
+    run({
+      entry: 'export * from "./a.js"',
+      "./a.js": 'export const a = 1; export * from "./b.js"',
+      "./b.js": 'export const b = 2; export * from "./a.js"'
+    }),
+    /export \{a, b\}/
+  )
+})
+
+test("bundle: rejects an export of a binding that does not exist", () => {
+  assert.throws(
+    () => run({ entry: 'import { a } from "./a.js"; a', "./a.js": "export { a }" }),
+    /Cannot resolve "a" from "\.\/a\.js"/
+  )
+})
+
+test("bundle: allocates past suffixes that are already taken", () => {
+  const used = new Set(["a", "a$1"])
+  assert.equal(allocate("a", used, new Set(["a$2"])), "a$3")
+})
+
+test("bundle: resolves two aliases of one binding offered by two stars", () => {
+  assert.equal(
+    run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "./b.js"; export * from "./c.js"',
+      "./b.js": 'export { y as x } from "./d.js"',
+      "./c.js": 'export { z as x } from "./d.js"',
+      "./d.js": "const v = 1; export { v as y, v as z }"
+    }),
+    "const v = 1; v;"
+  )
+})
+
+test("bundle: looks past an external star for a name", () => {
+  assert.equal(
+    run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "pkg"; export * from "./b.js"',
+      "./b.js": "export const x = 1"
+    }),
+    'import "pkg"; const x = 1; x;'
+  )
+})
+
+test("bundle: exports nothing for a hand built declaration without a name", () => {
+  const tree = parse("export function f () {}")
+  tree.body[0].declaration.id = null
+  const result = bundle(tree, { modules: {}, treeshake: false })
+  assert.deepEqual(result.body.map((node) => node.type), ["FunctionDeclaration"])
+})
+
+// ---------------------------------------------------------------------------
+// re-exports from packages
+// ---------------------------------------------------------------------------
+
+test("bundle: imports a name that a module re-exports from a package", () => {
+  assert.equal(
+    run({ entry: 'import { b } from "./a.js"; b', "./a.js": 'export { b } from "pkg"' }),
+    'import {b} from "pkg"; b;'
+  )
+})
+
+test("bundle: keeps the local name of an import re-exported under another name", () => {
+  assert.equal(
+    run({ entry: 'import { b as c } from "./a.js"; c', "./a.js": 'export { x as b } from "pkg"' }),
+    'import {x as c} from "pkg"; c;'
+  )
+})
+
+test("bundle: imports a default that a module re-exports from a package", () => {
+  assert.equal(
+    run({ entry: 'import { d } from "./a.js"; d', "./a.js": 'export { default as d } from "pkg"' }),
+    'import d from "pkg"; d;'
+  )
+})
+
+test("bundle: follows a chain of re-exports to a package", () => {
+  assert.equal(
+    run({
+      entry: 'import { c } from "./a.js"; c',
+      "./a.js": 'export { b as c } from "./b.js"',
+      "./b.js": 'export { b } from "pkg"'
+    }),
+    'import {b as c} from "pkg"; c;'
+  )
+})
+
+test("bundle: shares one import between a re-export and a direct import", () => {
+  assert.equal(
+    run({
+      entry: 'import "./c.js"; import { b } from "./a.js"; b',
+      "./a.js": 'export { b } from "pkg"',
+      "./c.js": 'import { b as c } from "pkg"; c'
+    }),
+    'import {b as c} from "pkg"; c; c;'
+  )
+})
+
+test("bundle: reads a re-exported package name through a namespace", () => {
+  assert.equal(
+    run({
+      entry: 'import * as ns from "./a.js"; ns.b; ns.default',
+      "./a.js": 'export { b, c as default } from "pkg"'
+    }),
+    'import {b, c as _default} from "pkg"; b; _default;'
+  )
+})
+
+test("bundle: declares a namespace and named imports of a package separately", () => {
+  assert.equal(
+    run({ entry: 'import d, * as ns from "pkg"; import { a } from "pkg"; d; ns; a' }),
+    'import * as ns from "pkg"; import d, {a} from "pkg"; d; ns; a;'
+  )
+})
+
+test("bundle: runs a re-export from a package", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as path from "node:path"; import { join } from "./a.js"; console.log(join("a", "b") === path.join("a", "b"))',
+      "./a.js": 'export { join } from "node:path"'
+    }),
+    "true"
+  )
+})
+
+// ---------------------------------------------------------------------------
+// names that nested declarations also use
+// ---------------------------------------------------------------------------
+
+test("bundle: does not let a parameter capture a namespace read", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as ns from "./x.js"; function f (x) { return ns.x + x } console.log(f(2))',
+      "./x.js": "export const x = 1"
+    }),
+    "3"
+  )
+})
+
+test("bundle: does not let enclosing declarations capture a namespace read", () => {
+  assert.equal(
+    evaluate({
+      entry: [
+        'import * as ns from "./x.js"',
+        "function f ({ x }) { const g = () => { let y = 10; return ns.x + ns.y + x + y }; return g() }",
+        "const h = function x () { return [ns.x, typeof x].join() }",
+        "console.log(f({ x: 100 }), h())"
+      ].join("\n"),
+      "./x.js": "export const x = 1; export const y = 2"
+    }),
+    "113 1,function"
+  )
+})
+
+test("bundle: does not let a parameter capture a namespace read from a package", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as ns from "./a.js"; function f (sep) { return ns.sep + sep } console.log(f("!").length)',
+      "./a.js": 'export { sep } from "node:path"'
+    }),
+    "2"
+  )
+})
+
+// ---------------------------------------------------------------------------
+// imports that land on one name or trade names
+// ---------------------------------------------------------------------------
+
+test("bundle: imports one export under two names", () => {
+  assert.equal(
+    run({ entry: 'import { a } from "./x.js"; import { a as b } from "./x.js"; a; b', "./x.js": "export const a = 1" }),
+    "const a = 1; a; a;"
+  )
+})
+
+test("bundle: imports one export of a package under two names", () => {
+  assert.equal(
+    run({ entry: 'import { b as c } from "pkg"; import { b } from "pkg"; c; b' }),
+    'import {b as c} from "pkg"; c; c;'
+  )
+})
+
+test("bundle: takes a name that a later import still has", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import { a as c } from "./y.js"; import { b as a } from "./x.js"; console.log(a, c)',
+      "./x.js": "export const b = 1",
+      "./y.js": "export const a = 2"
+    }),
+    "1 2"
+  )
+})
+
+test("bundle: lets two imports swap names", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import { a as b, b as a } from "./x.js"; const o = { a, b }; console.log(o.a, o.b)',
+      "./x.js": "export const a = 1; export const b = 2"
+    }),
+    "2 1"
+  )
+})
+
+test("bundle: re-exports imports that trade names", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import { p, q } from "./m.js"; console.log(p, q)',
+      "./m.js": 'import { a as b, b as a } from "./x.js"; export { b as p, a as q }',
+      "./x.js": "export const a = 1; export const b = 2"
+    }),
+    "1 2"
+  )
+})
+
+// ---------------------------------------------------------------------------
+// entry exports that come from packages
+// ---------------------------------------------------------------------------
+
+// Imports the bundle itself, so what it exports is checked by a real engine.
+const load = (modules) => {
+  const source = generate(bundle(modules.entry, { modules }))
+  return import("data:text/javascript," + encodeURIComponent(source))
+}
+
+test("bundle: keeps a star from a package in the entry", () => {
+  assert.equal(
+    run({ entry: 'export * from "pkg"; export const a = 1' }),
+    'const a = 1; export * from "pkg"; export {a};'
+  )
+})
+
+test("bundle: keeps names the entry re-exports from a package", () => {
+  assert.equal(
+    run({ entry: 'export { a, b as c, default as d, default } from "pkg"' }),
+    'export {a, b as c, default as d, default} from "pkg";'
+  )
+})
+
+test("bundle: keeps string names the entry re-exports from a package", () => {
+  assert.equal(
+    run({ entry: 'export { "a b" as c, d as "e f" } from "pkg"' }),
+    'export {"a b" as c, d as "e f"} from "pkg";'
+  )
+})
+
+test("bundle: forwards a package re-export that passes through modules", () => {
+  assert.equal(
+    run({
+      entry: 'export * from "./a.js"; export { c as d } from "./b.js"',
+      "./a.js": 'export { a } from "pkg"; export * from "./b.js"',
+      "./b.js": 'export * from "other"; export const c = 1'
+    }),
+    'const c = 1; export {a} from "pkg"; export * from "other"; export {c as d, c};'
+  )
+})
+
+test("bundle: forwards a package star once however it is reached", () => {
+  assert.equal(
+    run({
+      entry: 'export * from "./a.js"; export * from "./b.js"; export * from "pkg"',
+      "./a.js": 'export * from "pkg"; export * from "./b.js"',
+      "./b.js": 'export * from "pkg"; export * from "./a.js"'
+    }),
+    'export * from "pkg";'
+  )
+})
+
+test("bundle: exports what a package provides", async () => {
+  const result = await load({
+    entry: 'export * from "node:path"; export { readFileSync as read } from "./a.js"; export const own = 1',
+    "./a.js": 'export { readFileSync } from "node:fs"'
+  })
+  const path = await import("node:path")
+  const fs = await import("node:fs")
+  assert.equal(result.join, path.join)
+  assert.equal(result.read, fs.readFileSync)
+  assert.equal(result.own, 1)
+})
+
+test("bundle: rejects an entry export that leads nowhere", () => {
+  assert.throws(
+    () => run({ entry: 'export { nope } from "./a.js"', "./a.js": "export const a = 1" }),
+    /Cannot resolve "nope" exported by "entry"/
+  )
+})
+
+test("bundle: rejects an entry export of a binding that does not exist", () => {
+  assert.throws(() => run({ entry: "export { nope }" }), /Cannot resolve "nope" exported by "entry"/)
+})
+
+test("bundle: exports a binding whose name is not ascii", () => {
+  assert.equal(run({ entry: "const café = 1; export { café as coffee }" }), "const café = 1; export {café as coffee};")
+})
+
+// ---------------------------------------------------------------------------
+// packages loaded for their side effects
+// ---------------------------------------------------------------------------
+
+test("bundle: keeps a side effect import of a package", () => {
+  assert.equal(run({ entry: 'import "pkg"; a()' }), 'import "pkg"; a();')
+})
+
+test("bundle: keeps a package that only a dependency loads", () => {
+  for (const source of ['import "pkg"', 'export { b } from "pkg"', 'export * from "pkg"', 'require("pkg")']) {
+    assert.equal(run({ entry: 'import "./a.js"', "./a.js": source }), 'import "pkg";')
+  }
+})
+
+test("bundle: loads packages in the order the modules ask for them", () => {
+  assert.equal(
+    run({
+      entry: 'import "first"; import "./a.js"; import { d } from "fourth"; d',
+      "./a.js": 'import { b } from "second"; export * from "third"; b'
+    }),
+    'import "first"; import {b} from "second"; import "third"; import {d} from "fourth"; b; d;'
+  )
+})
+
+test("bundle: loads a forwarded package ahead of one asked for later", () => {
+  assert.equal(
+    run({ entry: 'export * from "first"; import "second"' }),
+    'import "first"; import "second"; export * from "first";'
+  )
+})
+
+test("bundle: forwards packages in the order they are asked for", () => {
+  assert.equal(
+    run({ entry: 'export { a } from "first"; export * from "second"' }),
+    'export {a} from "first"; export * from "second";'
+  )
+})
+
+test("bundle: keeps a re-export from a module that was not found", () => {
+  assert.equal(
+    run({ entry: 'import { b } from "./a.js"; b', "./a.js": 'export { b } from "./nope.js"' }, { missing: "collect" }),
+    'import {b} from "./nope.js"; b;'
+  )
+})
+
+// ---------------------------------------------------------------------------
+// namespaces that include a package
+// ---------------------------------------------------------------------------
+
+const data = (source) => "data:text/javascript," + source
+
+test("bundle: reads a name a package provides through a namespace", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as ns from "./a.js"; console.log(ns.basename("a/b"), ns.own)',
+      "./a.js": 'export * from "node:path"; export const own = 1'
+    }),
+    "b 1"
+  )
+})
+
+test("bundle: includes the names of a package in a namespace object", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as ns from "./a.js"; console.log(ns.sep, "join" in ns, "default" in ns, Object.isFrozen(ns))',
+      "./a.js": 'export * from "./b.js"; export const sep = "mine"',
+      "./b.js": 'export * from "node:path"'
+    }),
+    "mine true false true"
+  )
+})
+
+test("bundle: leaves out a name that two packages disagree on", () => {
+  const first = data("export const a = 1, shared = 1, same = 0")
+  const second = data("export const b = 2, shared = 2, same = 0")
+  assert.equal(
+    evaluate({
+      entry: 'import * as ns from "./a.js"; console.log(Object.keys(ns).sort().join())',
+      "./a.js": `export * from "${first}"; export * from "${second}"`
+    }),
+    "a,b,same"
+  )
+})
+
+test("bundle: keeps a namespace dissolved when every name is declared", () => {
+  assert.equal(
+    run({
+      entry: 'import * as ns from "./a.js"; console.log(ns.own)',
+      "./a.js": 'export * from "pkg"; export const own = 1'
+    }),
+    'import "pkg"; const own = 1; console.log(own);'
+  )
+})
+
+test("bundle: shares a package namespace with a direct import of it", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import * as path from "node:path"; import * as ns from "./a.js"; console.log(ns.join === path.join)',
+      "./a.js": 'export * from "node:path"'
+    }),
+    "true"
+  )
+})
+
+// ---------------------------------------------------------------------------
+// names that come through a package star
+// ---------------------------------------------------------------------------
+
+test("bundle: imports a name through a package star", () => {
+  assert.equal(
+    run({ entry: 'import { b } from "./a.js"; b', "./a.js": 'export * from "pkg"' }),
+    'import {b} from "pkg"; b;'
+  )
+})
+
+test("bundle: runs a named import through a package star", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import { join as j } from "./a.js"; console.log(j("a", "b").length)',
+      "./a.js": 'export * from "node:path"'
+    }),
+    "3"
+  )
+})
+
+test("bundle: follows re-exports on the way to a package star", () => {
+  assert.equal(
+    run({
+      entry: 'import { c } from "./a.js"; c',
+      "./a.js": 'export { b as c } from "./b.js"',
+      "./b.js": 'export * from "./c.js"',
+      "./c.js": 'export * from "pkg"'
+    }),
+    'import {b as c} from "pkg"; c;'
+  )
+})
+
+test("bundle: prefers a declaration over what a package might provide", () => {
+  assert.equal(
+    run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "./b.js"; export * from "./c.js"',
+      "./b.js": 'export * from "pkg"',
+      "./c.js": "export const x = 1"
+    }),
+    'import "pkg"; const x = 1; x;'
+  )
+})
+
+test("bundle: asks a package once however many ways lead to it", () => {
+  assert.equal(
+    run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "./b.js"; export * from "./c.js"; export * from "pkg"',
+      "./b.js": 'export * from "pkg"',
+      "./c.js": 'export * from "pkg"'
+    }),
+    'import {x} from "pkg"; x;'
+  )
+})
+
+test("bundle: rejects a name that several packages may provide", () => {
+  const modules = { "./a.js": 'export * from "one"; export * from "./b.js"', "./b.js": 'export * from "two"' }
+  for (const entry of [
+    'import { x } from "./a.js"; x',
+    'export { x } from "./a.js"',
+    'import * as ns from "./c.js"; ns.x'
+  ]) {
+    assert.throws(
+      () => run({ entry, ...modules, "./c.js": 'export { x } from "./a.js"' }),
+      /Cannot tell which package provides "x": "one", "two"/
+    )
+  }
+})
+
+test("bundle: rejects a name that stars take from different packages", () => {
+  assert.throws(
+    () => run({
+      entry: 'import { x } from "./a.js"; x',
+      "./a.js": 'export * from "./b.js"; export * from "./c.js"',
+      "./b.js": 'export { x } from "one"',
+      "./c.js": 'export { x } from "two"'
+    }),
+    /"x" is exported by more than one module/
+  )
+})
+
+test("bundle: never takes a default through a package star", () => {
+  assert.throws(
+    () => run({ entry: 'import d from "./a.js"; d', "./a.js": 'export * from "pkg"' }),
+    /"default" is not exported by "\.\/a\.js"/
+  )
+})
+
+test("bundle: forwards a name the entry re-exports through a package star", () => {
+  assert.equal(
+    run({ entry: 'export { b, c as d } from "./a.js"', "./a.js": 'export * from "pkg"' }),
+    'export {b, c as d} from "pkg";'
   )
 })

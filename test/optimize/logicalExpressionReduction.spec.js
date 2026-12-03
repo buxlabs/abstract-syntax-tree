@@ -44,3 +44,34 @@ test("logicalExpressionReduction", () => {
   tree.replace(logicalExpressionReduction)
   assert.deepEqual(tree.source, 'const foo = "bar";\n')
 })
+
+test("logicalExpressionReduction keeps a NaN result as the NaN identifier", () => {
+  var tree = new AbstractSyntaxTree('const foo = NaN && "foo"')
+  tree.replace(logicalExpressionReduction)
+  assert.deepEqual(tree.source, "const foo = NaN;\n")
+
+  var tree = new AbstractSyntaxTree("const foo = 0 || NaN")
+  tree.replace(logicalExpressionReduction)
+  assert.deepEqual(tree.source, "const foo = NaN;\n")
+
+  var tree = new AbstractSyntaxTree('const foo = NaN ?? "foo"')
+  tree.replace(logicalExpressionReduction)
+  assert.deepEqual(tree.source, "const foo = NaN;\n")
+})
+
+// The parser reads `null` as a literal, but a tree built by hand can name it.
+test("logicalExpressionReduction: treats a null identifier as null", () => {
+  const node = {
+    type: "LogicalExpression",
+    operator: "&&",
+    left: { type: "Identifier", name: "null" },
+    right: { type: "Literal", value: true },
+  }
+  assert.deepEqual(logicalExpressionReduction(node), { type: "Identifier", name: "null" })
+})
+
+test("logicalExpressionReduction: keeps an undefined result as an identifier", () => {
+  const tree = new AbstractSyntaxTree("const a = true && undefined")
+  tree.replace(logicalExpressionReduction)
+  assert.deepEqual(tree.source, "const a = undefined;\n")
+})

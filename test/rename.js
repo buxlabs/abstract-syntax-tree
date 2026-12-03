@@ -3,6 +3,7 @@ const assert = require("node:assert")
 const AbstractSyntaxTree = require("..")
 const { parse, generate, rename, scope } = AbstractSyntaxTree
 const { runInNewContext } = require("node:vm")
+const { targets } = require("../src/rename/binding")
 
 const output = (tree) => generate(tree).replace(/\s+/g, " ").trim()
 const evaluate = (tree) => runInNewContext(generate(tree))
@@ -312,4 +313,10 @@ test("rename: does not treat a property key as a conflicting reference", () => {
   const tree = parse("const foo = 1; obj.bar; foo")
   rename(tree, "foo", "bar")
   assert.equal(output(tree), "const bar = 1; obj.bar; bar;")
+})
+
+test("rename: a binding without an identifier has no twin to move with", () => {
+  const root = scope(parse("function f () {}"))
+  const binding = root.children[0].getBinding("arguments")
+  assert.deepEqual(targets(root, binding), [binding])
 })

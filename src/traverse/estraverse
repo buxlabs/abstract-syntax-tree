@@ -85,6 +85,7 @@ Syntax = {
   ReturnStatement: "ReturnStatement",
   SequenceExpression: "SequenceExpression",
   SpreadElement: "SpreadElement",
+  StaticBlock: "StaticBlock",
   Super: "Super",
   SwitchStatement: "SwitchStatement",
   SwitchCase: "SwitchCase",
@@ -173,6 +174,7 @@ VisitorKeys = {
   ReturnStatement: ["argument"],
   SequenceExpression: ["expressions"],
   SpreadElement: ["argument"],
+  StaticBlock: ["body"],
   Super: [],
   SwitchStatement: ["discriminant", "cases"],
   SwitchCase: ["test", "consequent"],
@@ -363,9 +365,6 @@ Controller.prototype.__initialize = function (root, visitor) {
 }
 
 function isNode(node) {
-  if (node == null) {
-    return false
-  }
   return typeof node === "object" && typeof node.type === "string"
 }
 

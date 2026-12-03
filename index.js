@@ -24,6 +24,7 @@ const rename = require('./src/rename')
 const graph = require('./src/graph')
 const bundle = require('./src/bundle')
 const prune = require('./src/prune')
+const metrics = require('./src/metrics')
 const program = require('./src/program')
 const iife = require('./src/iife')
 
@@ -118,6 +119,10 @@ class AbstractSyntaxTree {
 
   static prune (tree) {
     return prune(tree)
+  }
+
+  static metrics (tree) {
+    return metrics(tree)
   }
 
   static bundle (tree, options) {
@@ -218,6 +223,10 @@ class AbstractSyntaxTree {
 
   prune () {
     return prune(this._tree)
+  }
+
+  metrics () {
+    return metrics(this._tree)
   }
 
   bundle (options) {

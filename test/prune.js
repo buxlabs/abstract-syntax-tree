@@ -258,3 +258,18 @@ test("prune: removes an unused binding that shadows a used one", () => {
     "const a = 1; function f() { return 3; } f(); a;"
   )
 })
+
+test("prune: keeps a declaration that a hand built tree also exports", () => {
+  const tree = parse("const a = 1")
+  const [declaration] = tree.body
+  tree.body.push({ type: "ExportNamedDeclaration", declaration, specifiers: [], source: null })
+  prune(tree)
+  assert.equal(tree.body.length, 2)
+})
+
+test("prune: removes an unused binding inside a static block", () => {
+  assert.equal(
+    run("class A { static { const b = 1; c() } } new A()"),
+    "class A { static { c(); } } new A();"
+  )
+})

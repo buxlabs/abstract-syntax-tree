@@ -1,7 +1,7 @@
 const rename = require('../rename')
 const namespace = require('./namespace')
-const { allocate } = require('./deconflict')
-const { text, resolve, keys } = require('./exports')
+const { allocate, sanitize } = require('./deconflict')
+const { text, resolve, keys, forwarded, undecidable } = require('./exports')
 
 function specifiers (module) {
   // Collected before anything is renamed, so the bindings are still reachable
@@ -46,16 +46,15 @@ function member (reference) {
     : null
 }
 
-// A binding nested between a reference and its declaration would capture that
-// reference once the declaration takes the nested name, so the nested one moves
-// to a fresh name first. This comes up when an import local is renamed to the
-// name its target ended up with and the importing module happens to declare
-// that name inside a function.
-function clear (module, binding, to, context) {
+// A binding nested between a reference and the top level would capture that
+// reference once it reads `to`, so the nested one moves to a fresh name first.
+// This comes up when a reference is pointed at the name its target ended up with
+// and the referring module happens to declare that name inside a function.
+function clear (module, references, to, context) {
   const conflicts = new Set()
-  for (const reference of binding.references) {
+  for (const reference of references) {
     let current = reference.scope
-    while (current && current !== binding.scope) {
+    while (current && current !== module.scope) {
       const existing = current.getBinding(to)
       if (existing) conflicts.add(existing)
       current = current.parent
@@ -70,12 +69,46 @@ function clear (module, binding, to, context) {
 
 function move (module, binding, to, context) {
   const from = binding.name
-  if (to === undefined) throw new Error(`Cannot resolve "${from}" in "${module.id}"`)
   if (from !== to) {
-    clear(module, binding, to, context)
+    clear(module, binding.references, to, context)
     rename(module.tree, from, to, { scope: module.scope })
   }
   module.finals.set(from, to)
+}
+
+// An import binding leaves along with its declaration, so only its references
+// are pointed at the target. Renaming the binding itself would be refused when
+// two imports land on one name, or when one takes a name that another import of
+// the module still has.
+function redirect (module, binding, to, context) {
+  clear(module, binding.references, to, context)
+  for (const reference of binding.references) reference.identifier.name = to
+  module.finals.set(binding.name, to)
+}
+
+// One local per external binding, shared across modules, so a package imported
+// by several modules still produces a single import.
+function external (source, specifier, name, context) {
+  const { used, all, externals, prologue } = context
+  const key = imported(specifier)
+  let registry = externals.get(source)
+  if (!registry) {
+    registry = new Map()
+    externals.set(source, registry)
+  }
+  let local = registry.get(key)
+  if (local === undefined) {
+    local = allocate(name, used, all)
+    registry.set(key, local)
+    prologue.push({ source, specifier, local })
+  }
+  return local
+}
+
+// The import that a re-export from a package stands for.
+function specifier (name) {
+  if (name === 'default') return { type: 'ImportDefaultSpecifier' }
+  return { type: 'ImportSpecifier', imported: { type: 'Identifier', name } }
 }
 
 // Every module's own declarations claim their names before any import is
@@ -93,17 +126,23 @@ function declare (module, context) {
 }
 
 function connect (module, context) {
-  const { used, all, modules, externals, prologue, options } = context
+  const { used, all, modules, options } = context
 
   const lookup = (from, source) => {
     const dependency = from.dependencies.find((item) => item.specifier === source)
     return dependency && dependency.id ? modules.get(dependency.id) : null
   }
 
-  const final = (result, exported, source) => {
+  // `local` is the name to use should the export turn out to come from a
+  // package, in which case there is no declaration to take a name from.
+  const final = (result, exported, source, local) => {
     if (!result) throw new Error(`"${exported}" is not exported by "${source}"`)
     if (result.ambiguous) {
       throw new Error(`"${exported}" is exported by more than one module through "${source}"`)
+    }
+    if (result.unknown) throw undecidable(exported, result.unknown)
+    if (result.external) {
+      return external(result.source, specifier(result.imported), local, context)
     }
     const name = result.module.finals.get(result.local)
     if (name === undefined) throw new Error(`Cannot resolve "${exported}" from "${source}"`)
@@ -121,21 +160,8 @@ function connect (module, context) {
     const dependency = module.dependencies.find((entry) => entry.specifier === item.source)
 
     if (dependency.external) {
-      // One local per external binding, shared across modules, so a package
-      // imported by several modules still produces a single import.
-      const key = imported(item.specifier)
-      let registry = externals.get(item.source)
-      if (!registry) {
-        registry = new Map()
-        externals.set(item.source, registry)
-      }
-      let local = registry.get(key)
-      if (local === undefined) {
-        local = allocate(item.binding.name, used, all)
-        registry.set(key, local)
-        prologue.push({ source: item.source, specifier: item.specifier, local })
-      }
-      move(module, item.binding, local, context)
+      const local = external(item.source, item.specifier, item.binding.name, context)
+      redirect(module, item.binding, local, context)
       continue
     }
 
@@ -144,33 +170,43 @@ function connect (module, context) {
     if (item.specifier.type === 'ImportNamespaceSpecifier') {
       const entries = keys(target, lookup).map((name) => ({
         exported: name,
-        local: final(resolve(target, name, lookup), name, dependency.id)
+        local: final(resolve(target, name, lookup), name, dependency.id, sanitize(name))
       }))
       const accesses = item.binding.references.map(member)
+      const stars = [...new Set(forwarded(target, lookup))]
+      // With a package star around, a name that is not among the entries may
+      // still come from the package, which only the real object can answer.
+      const answerable = (access) => access !== null &&
+        (stars.length === 0 || entries.some((entry) => entry.exported === text(access.property)))
 
       if (
         options.namespace !== 'object' &&
         !exported.has(item.binding.name) &&
-        accesses.every(Boolean)
+        accesses.every(answerable)
       ) {
         // Every use is a static property read, so the object is never needed.
-        for (const access of accesses) {
+        for (const [index, access] of accesses.entries()) {
           const property = text(access.property)
           const entry = entries.find((candidate) => candidate.exported === property)
           if (!entry) throw new Error(`"${property}" is not exported by "${dependency.id}"`)
+          clear(module, [item.binding.references[index]], entry.local, context)
           identifier(access, entry.local)
         }
         continue
       }
 
       const local = allocate(item.binding.name, used, all)
-      move(module, item.binding, local, context)
-      module.tree.body.unshift(namespace(local, entries))
+      redirect(module, item.binding, local, context)
+      const packages = stars.map((source) =>
+        external(source, { type: 'ImportNamespaceSpecifier' }, `${sanitize(source)}_ns`, context)
+      )
+      module.tree.body.unshift(namespace(local, entries, packages))
       continue
     }
 
     const wanted = imported(item.specifier)
-    move(module, item.binding, final(resolve(target, wanted, lookup), wanted, dependency.id), context)
+    const result = resolve(target, wanted, lookup)
+    redirect(module, item.binding, final(result, wanted, dependency.id, item.binding.name), context)
   }
 
   module.tree.body = module.tree.body.filter((node) => node.type !== 'ImportDeclaration')

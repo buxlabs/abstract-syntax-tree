@@ -119,3 +119,9 @@ test("ifStatementRemoval", () => {
   tree.replace(ifStatementRemoval)
   assert.deepEqual(tree.source, "")
 })
+
+test("ifStatementRemoval: keeps every statement of a longer block", () => {
+  const tree = new AbstractSyntaxTree("if (true) { foo(); bar() }")
+  tree.replace(ifStatementRemoval)
+  assert.deepEqual(tree.source, "foo();\nbar();\n")
+})

@@ -38,7 +38,7 @@ module.exports = function analyze (tree) {
     if (!node) return
     switch (node.type) {
       case 'Identifier':
-        declare(scope, node.name, kind, node, declaration || node)
+        declare(scope, node.name, kind, node, declaration)
         break
       case 'ObjectPattern':
         for (const property of node.properties) {

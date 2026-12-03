@@ -14,3 +14,9 @@ test("it works for jsx", () => {
   })
   assert.deepEqual(tree.source.trim(), "<span>foo</span>;")
 })
+
+test("it generates member expressions, attributes, namespaces and containers", () => {
+  const { parse, generate } = AbstractSyntaxTree
+  const source = '<a.b c="d" e:f={g} />'
+  assert.deepEqual(generate(parse(source, { jsx: true })).trim(), source + ";")
+})
