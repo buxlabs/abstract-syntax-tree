@@ -3,13 +3,12 @@ const children = require('./children')
 const LOOPS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement'])
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 
-// Cognitive complexity (SonarSource): how hard code is to follow rather than
-// how many paths it has. Breaks in the linear flow cost one each, and cost
-// more the deeper they sit. `else` and `else if` cost a flat one, a `switch`
-// costs one however many cases it has, and a run of the same logical operator
-// costs one. A function nests what it contains only when it is itself inside
-// another function, so top level callbacks are scored like the code around
-// them. Recursion is not counted.
+// Cognitive complexity: how hard code is to follow rather than how many paths
+// it has. Breaks in the linear flow cost one each, and cost more the deeper they
+// sit. `else` and `else if` cost a flat one, a `switch` costs one however many
+// cases it has, and a run of the same logical operator costs one. A function
+// nests what it contains only when it is itself inside another function, so top
+// level callbacks are scored like the code around them. Recursion is not counted.
 module.exports = function cognitive (tree) {
   let total = 0
 

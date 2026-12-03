@@ -848,7 +848,7 @@ test("scope: treats an undeclared exported name as a reference", () => {
 })
 
 // ---------------------------------------------------------------------------
-// edge cases inspired by eslint-scope
+// edge cases
 // ---------------------------------------------------------------------------
 
 test("scope: treats the operand of typeof as a reference", () => {

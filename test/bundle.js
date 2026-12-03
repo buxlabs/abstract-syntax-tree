@@ -429,25 +429,25 @@ test("bundle: keeps an entry export from being pruned", () => {
 
 test("bundle: keeps a bare specifier as an import", () => {
   assert.equal(
-    run({ entry: 'import React from "react"; console.log(React)' }),
-    'import React from "react"; console.log(React);'
+    run({ entry: 'import Library from "library"; console.log(Library)' }),
+    'import Library from "library"; console.log(Library);'
   )
 })
 
 test("bundle: keeps named external specifiers", () => {
   assert.equal(
-    run({ entry: 'import { useState, useRef } from "react"; useState(useRef())' }),
-    'import {useState, useRef} from "react"; useState(useRef());'
+    run({ entry: 'import { first, second } from "library"; first(second())' }),
+    'import {first, second} from "library"; first(second());'
   )
 })
 
 test("bundle: shares one local for the same external binding", () => {
   const result = run({
-    entry: 'import R from "react"; import { f } from "./a.js"; R; f()',
-    "./a.js": 'import R from "react"; export function f () { return R }'
+    entry: 'import L from "library"; import { f } from "./a.js"; L; f()',
+    "./a.js": 'import L from "library"; export function f () { return L }'
   })
   assert.equal(result.match(/import/g).length, 1)
-  assert.ok(!result.includes("R$1"), result)
+  assert.ok(!result.includes("L$1"), result)
 })
 
 test("bundle: accepts external as an array", () => {

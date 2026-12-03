@@ -190,7 +190,7 @@ test("cognitive: adds up across functions", () => {
   assert.equal(cognitive("function a () { if (x) {} } function b () { if (y) {} }"), 2)
 })
 
-test("cognitive: matches the SonarSource worked example", () => {
+test("cognitive: matches the worked example", () => {
   const source = `function sumOfPrimes (max) {
     let total = 0
     OUT: for (let i = 1; i <= max; ++i) {

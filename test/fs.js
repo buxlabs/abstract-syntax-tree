@@ -74,7 +74,7 @@ test("fs: resolves a directory index", () => {
 
 test("fs: returns null for a bare specifier", () => {
   const root = project({ "index.js": "" })
-  assert.equal(resolve("react", path.join(root, "index.js")), null)
+  assert.equal(resolve("library", path.join(root, "index.js")), null)
 })
 
 test("fs: returns null for a scheme specifier", () => {
@@ -129,10 +129,10 @@ test("fs: reports a missing relative import rather than treating it as external"
 })
 
 test("fs: keeps bare specifiers external", () => {
-  const root = project({ "index.js": 'import React from "react"\nimport f from "node:fs"\nconsole.log(React, f)' })
+  const root = project({ "index.js": 'import Library from "library"\nimport f from "node:fs"\nconsole.log(Library, f)' })
   const entry = path.join(root, "index.js")
   const result = graph(modules(entry), { entry, modules, resolve })
-  assert.deepEqual(result.externals, ["react", "node:fs"])
+  assert.deepEqual(result.externals, ["library", "node:fs"])
   assert.deepEqual(relative(root, result.order), ["index.js"])
 })
 

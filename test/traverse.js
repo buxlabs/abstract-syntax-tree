@@ -1,7 +1,7 @@
 const test = require("node:test")
 const assert = require("node:assert")
 const AbstractSyntaxTree = require("..")
-const estraverse = require("../src/traverse/estraverse")
+const traversal = require("../src/traverse/estraverse")
 
 test("it lets you traverse over the tree", () => {
   const source = "var a = 1;"
@@ -221,8 +221,8 @@ for (const [label, fallback] of [
         types.push(node.type)
       },
     }
-    estraverse.traverse(tree, visitor)
-    estraverse.replace(tree, visitor)
+    traversal.traverse(tree, visitor)
+    traversal.replace(tree, visitor)
     assert.deepEqual(types, ["Custom", "Identifier", "Custom", "Identifier"])
   })
 }
@@ -235,8 +235,8 @@ test("traverse: ignores holes and values that are not nodes in a list", () => {
       types.push(node.type)
     },
   }
-  estraverse.traverse(tree, visitor)
-  estraverse.replace(tree, visitor)
+  traversal.traverse(tree, visitor)
+  traversal.replace(tree, visitor)
   assert.deepEqual(types, ["ArrayExpression", "Identifier", "ArrayExpression", "Identifier"])
 })
 
@@ -254,14 +254,14 @@ test("traverse: does not follow a node that is already being visited", () => {
 
 test("replace: can replace a node while leaving it", () => {
   const tree = identifier("a")
-  const result = estraverse.replace(tree, { leave: () => identifier("b") })
+  const result = traversal.replace(tree, { leave: () => identifier("b") })
   assert.deepEqual(result, identifier("b"))
 })
 
 test("replace: can break while leaving", () => {
   const left = []
   const tree = parse("a; b")
-  const result = estraverse.replace(tree, {
+  const result = traversal.replace(tree, {
     leave(node) {
       left.push(node.type)
       this.break()
@@ -273,7 +273,7 @@ test("replace: can break while leaving", () => {
 
 test("replace: can skip the children of a node", () => {
   const types = []
-  estraverse.replace(parse("a"), {
+  traversal.replace(parse("a"), {
     enter(node) {
       types.push(node.type)
       if (node.type === "ExpressionStatement") this.skip()
@@ -288,7 +288,7 @@ test("replace: treats an object property without a type as a Property", () => {
     properties: [{ key: identifier("a"), value: identifier("b") }],
   }
   const names = []
-  estraverse.replace(tree, {
+  traversal.replace(tree, {
     enter(node) {
       if (node.name) names.push(node.name)
     },
@@ -301,7 +301,7 @@ test("replace: treats an object property without a type as a Property", () => {
 test("replace: removes from a list that two keys share", () => {
   const list = [identifier("a"), identifier("b")]
   const tree = { type: "Custom", first: list, second: list }
-  estraverse.replace(tree, {
+  traversal.replace(tree, {
     keys: { Custom: ["first", "second"] },
     enter(node) {
       if (node.name === "b") this.remove()

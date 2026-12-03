@@ -133,8 +133,8 @@ test("graph: reports no cycles for an acyclic graph", () => {
 // ---------------------------------------------------------------------------
 
 test("graph: treats a bare specifier as external", () => {
-  const result = run('import React from "react"', {})
-  assert.deepEqual(result.externals, ["react"])
+  const result = run('import Library from "library"', {})
+  assert.deepEqual(result.externals, ["library"])
   assert.deepEqual(result.order, ["entry"])
 })
 
@@ -143,8 +143,8 @@ test("graph: treats a url specifier as external", () => {
 })
 
 test("graph: lists each external specifier once", () => {
-  const result = run('import a from "react"; import { b } from "react"', {})
-  assert.deepEqual(result.externals, ["react"])
+  const result = run('import a from "library"; import { b } from "library"', {})
+  assert.deepEqual(result.externals, ["library"])
 })
 
 test("graph: accepts external as an array", () => {
@@ -277,12 +277,12 @@ test("graph: records imports and exports per module", () => {
 })
 
 test("graph: records dependencies with their specifier and id", () => {
-  const result = run('import "./a.js"; import "react"', { "./a.js": "const x = 1" })
+  const result = run('import "./a.js"; import "library"', { "./a.js": "const x = 1" })
   assert.deepEqual(
     result.modules.get("entry").dependencies.map(({ specifier, id, external }) => ({ specifier, id, external })),
     [
       { specifier: "./a.js", id: "./a.js", external: false },
-      { specifier: "react", id: null, external: true }
+      { specifier: "library", id: null, external: true }
     ]
   )
 })
@@ -292,8 +292,8 @@ test("graph: works without any modules", () => {
 })
 
 test("graph: lists the external dependencies of a module", () => {
-  const result = run('import "react"; import "./a.js"', { "./a.js": "" })
-  assert.deepEqual(result.modules.get("entry").external.map((item) => item.specifier), ["react"])
+  const result = run('import "library"; import "./a.js"', { "./a.js": "" })
+  assert.deepEqual(result.modules.get("entry").external.map((item) => item.specifier), ["library"])
 })
 
 test("graph: throws when a resolved id has no source", () => {
