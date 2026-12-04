@@ -6,7 +6,7 @@
 
 ### Key features
 
-- [parse](#parse), [transform](#replace) and [generate](#generate) code with a single dependency
+- [parse](#parse), [transform](#replace) and [generate](#generate) code without any dependencies
 - offers both [functional](#functional-programming-style) and [class](#object-oriented-programming-style) interfaces
 - built-in ast <-> js types helpers - [serialize](#serialize) and [template](#template)
 - built-in [find](#find), [has](#has), [scope](#scope) analysis, [rename](#rename), [prune](#prune), [graph](#graph), [bundle](#bundle) and [metrics](#metrics)
@@ -63,7 +63,7 @@ Has the following representation:
 }
 ```
 
-The goal of this library is to consolidate common abstract syntax tree operations in one place. It uses [meriyah](https://github.com/meriyah/meriyah) under the hood for parsing.
+The goal of this library is to consolidate common abstract syntax tree operations in one place.
 
 The library exposes a set of utility methods that can be useful for analysis or transformation of abstract syntax trees. It supports functional and object-oriented programming style.
 
@@ -99,7 +99,19 @@ console.log(tree.find("Literal")) // [ { type: 'Literal', value: 42 } ]
 
 #### parse
 
-The library uses [meriyah](https://github.com/meriyah/meriyah) to create an [estree](https://github.com/estree/estree) compatible abstract syntax tree. All [meriyah parsing options](https://github.com/meriyah/meriyah#api) can be passed to the parse method.
+Parse method turns source code, read as a module, into an [estree](https://github.com/estree/estree) compatible abstract syntax tree. The parser started as a copy of [meriyah](https://github.com/meriyah/meriyah), whose license is kept in `src/parse/LICENSE`. It accepts the following options:
+
+- `loc` adds the line and column of every node when set to `true`
+- `ranges` adds `start`, `end` and `range` offsets when set to `true`
+- `source` is a file name stored in the location of every node
+- `jsx` reads JSX when set to `true`
+- `next` reads decorators, `import defer` and `import source` when set to `true`
+- `lexical` reports names declared twice and exports of names that are not declared, `true` by default
+- `raw` keeps the source text of literals when set to `true`
+- `preserveParens` keeps parentheses as `ParenthesizedExpression` nodes when set to `true`
+- `validateRegex` checks the pattern of regular expressions, `true` by default
+- `onComment` and `onToken` are called, or filled if they are arrays, for every comment and token
+- `onInsertedSemicolon` is called with the position of every semicolon that was inserted automatically
 
 ```js
 const { parse } = require("abstract-syntax-tree")

@@ -38,6 +38,7 @@ const EXPRESSIONS_PRECEDENCE = {
   TemplateLiteral: 20,
   Super: 20,
   SequenceExpression: 20,
+  ParenthesizedExpression: 20,
   MemberExpression: 19,
   ChainExpression: 19,
   CallExpression: 19,

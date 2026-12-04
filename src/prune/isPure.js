@@ -31,6 +31,8 @@ module.exports = function isPure (node) {
       return isPure(node.left) && isPure(node.right)
     case 'ConditionalExpression':
       return isPure(node.test) && isPure(node.consequent) && isPure(node.alternate)
+    case 'ParenthesizedExpression':
+      return isPure(node.expression)
     case 'SequenceExpression':
       return node.expressions.every(isPure)
     default:

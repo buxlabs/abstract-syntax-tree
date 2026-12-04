@@ -762,7 +762,7 @@ test("scope: analyzes a default exported expression", () => {
 })
 
 test("scope: treats an undeclared exported name as a reference", () => {
-  const root = scope(parse("export { missing }"))
+  const root = scope(parse("export { missing }", { lexical: false }))
   assert.deepEqual(names(root.globals), ["missing"])
 })
 
@@ -900,4 +900,52 @@ test("scope: does not take the name of an accessor field for a reference", () =>
 
 test("scope: reads the computed name of an accessor field", () => {
   assert.deepEqual(names(scope(modern("class A { accessor [b] }")).globals), ["b"])
+})
+
+function usesOfA(source) {
+  const root = scope(parse(`let a; ${source}`, { preserveParens: true }))
+  return root.getBinding("a").references.map(({ read, write }) => ({ read, write }))
+}
+
+const written = [{ read: false, write: true }]
+const updated = [{ read: true, write: true }]
+
+const throughParentheses = {
+  "(a) = 1": written,
+  "((a)) = 1": written,
+  "(a) += 1": updated,
+  "(a) ??= 1": updated,
+  "(a)++": updated,
+  "--((a))": updated,
+  "[(a)] = b": written,
+  "[...(a)] = b": written,
+  "[(a) = 1] = b": written,
+  "({ c: (a) } = b)": written,
+  "for ((a) of b);": written,
+  "for ((a) in b);": written,
+}
+
+for (const [source, uses] of Object.entries(throughParentheses)) {
+  test(`scope: records a write through parentheses in ${source}`, () => {
+    assert.deepStrictEqual(usesOfA(source), uses)
+  })
+}
+
+test("scope: reads the object of a member written through parentheses", () => {
+  const read = [{ read: true, write: false }]
+  assert.deepStrictEqual(usesOfA("(a.b) = 1"), read)
+  assert.deepStrictEqual(usesOfA("(a.b)++"), read)
+  assert.deepStrictEqual(usesOfA("[(a.b)] = c"), read)
+})
+
+test("scope: records the parentheses as the parent of a written reference", () => {
+  const root = scope(parse("let a; (a) = 1", { preserveParens: true }))
+  const reference = root.getBinding("a").references[0]
+  assert.equal(reference.parent.type, "ParenthesizedExpression")
+  assert.equal(reference.parent.expression, reference.identifier)
+})
+
+test("scope: does not call a binding written through parentheses constant", () => {
+  const root = scope(parse("let a = 0; (a)++", { preserveParens: true }))
+  assert.equal(root.getBinding("a").constant, false)
 })

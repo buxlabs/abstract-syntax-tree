@@ -42,6 +42,7 @@ function isPath (node) {
 }
 
 function isBareDecorator (expression) {
+  if (expression.type === 'ParenthesizedExpression') return true
   if (expression.type !== 'CallExpression') return isPath(expression)
   return !expression.optional && isPath(expression.callee)
 }

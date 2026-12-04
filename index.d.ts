@@ -24,6 +24,9 @@ interface ParseOptions {
   preserveParens?: boolean
   lexical?: boolean
   raw?: boolean
+  source?: string
+  validateRegex?: boolean
+  onInsertedSemicolon?: ((position: number) => void)
 }
 
 interface GenerateOptions {

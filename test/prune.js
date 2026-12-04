@@ -260,3 +260,36 @@ test("prune: keeps the declarations that only decorators and import options use"
   prune(tree)
   assert.equal(tree.body.filter((node) => node.type === "VariableDeclaration").length, 3)
 })
+
+const runWithParentheses = (source) => {
+  const tree = parse(source, { preserveParens: true })
+  prune(tree)
+  return output(tree)
+}
+
+const unused = [
+  "const a = (1)",
+  "const a = ((\"b\"))",
+  "const a = (function () {})",
+  "const a = (1 + 2) * (3)",
+  "const a = [(1), { b: (2) }]",
+  "const a = (b, c)",
+  "const a = (1); const b = (a)",
+]
+
+for (const source of unused) {
+  test(`prune: removes the unused value in ${source}`, () => {
+    assert.equal(runWithParentheses(source), "")
+  })
+}
+
+test("prune: keeps a used value in parentheses", () => {
+  assert.equal(runWithParentheses("const a = (1); a"), "const a = (1); a;")
+})
+
+test("prune: keeps parentheses that hold code with an effect", () => {
+  assert.equal(runWithParentheses("const a = (b())"), "const a = (b());")
+  assert.equal(runWithParentheses("const a = [(b())]"), "const a = [(b())];")
+  assert.equal(runWithParentheses("const a = (delete b.c)"), "const a = (delete b.c);")
+  assert.equal(runWithParentheses("const a = (1, b())"), "const a = (1, b());")
+})

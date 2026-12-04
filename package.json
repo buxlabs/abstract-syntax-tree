@@ -33,8 +33,5 @@
     "types.json",
     "src"
   ],
-  "homepage": "https://github.com/buxlabs/abstract-syntax-tree#readme",
-  "dependencies": {
-    "meriyah": "^7.4.4"
-  }
+  "homepage": "https://github.com/buxlabs/abstract-syntax-tree#readme"
 }

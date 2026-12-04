@@ -52,6 +52,7 @@ module.exports = {
   NewExpression: ['callee', 'arguments'],
   ObjectExpression: ['properties'],
   ObjectPattern: ['properties'],
+  ParenthesizedExpression: ['expression'],
   PrivateIdentifier: [],
   Program: ['body'],
   Property: ['key', 'value'],

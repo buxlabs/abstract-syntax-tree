@@ -64,11 +64,14 @@ module.exports = function analyze (tree) {
     }
   }
 
-  function assign (node, scope, parent) {
+  function assign (node, scope, parent, read = false) {
     if (!node) return
     switch (node.type) {
       case 'Identifier':
-        reference(node, scope, parent, { read: false, write: true })
+        reference(node, scope, parent, { read, write: true })
+        break
+      case 'ParenthesizedExpression':
+        assign(node.expression, scope, node, read)
         break
       case 'ObjectPattern':
         for (const property of node.properties) {
@@ -211,21 +214,11 @@ module.exports = function analyze (tree) {
     PropertyDefinition: visitMember,
     AccessorProperty: visitMember,
     AssignmentExpression (node, scope) {
-      if (node.left.type === 'Identifier') {
-        reference(node.left, scope, node, { read: node.operator !== '=', write: true })
-      } else if (node.left.type === 'MemberExpression') {
-        visit(node.left, scope, node)
-      } else {
-        assign(node.left, scope, node)
-      }
+      assign(node.left, scope, node, node.operator !== '=')
       visit(node.right, scope, node)
     },
     UpdateExpression (node, scope) {
-      if (node.argument.type === 'Identifier') {
-        reference(node.argument, scope, node, { read: true, write: true })
-      } else {
-        visit(node.argument, scope, node)
-      }
+      assign(node.argument, scope, node, true)
     },
     LabeledStatement (node, scope) {
       visit(node.body, scope, node)

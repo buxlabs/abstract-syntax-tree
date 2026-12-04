@@ -657,6 +657,14 @@ test("bundle: lists the names of modules that star each other once", () => {
 test("bundle: rejects an export of a binding that does not exist", () => {
   assert.throws(
     () => run({ entry: 'import { a } from "./a.js"; a', "./a.js": "export { a }" }),
+    /Exported binding 'a' needs to refer to a top-level declared variable/
+  )
+})
+
+test("bundle: rejects a tree that exports a binding that does not exist", () => {
+  const tree = parse("export { a }", { lexical: false })
+  assert.throws(
+    () => run({ entry: 'import { a } from "./a.js"; a', "./a.js": tree }),
     /Cannot resolve "a" from "\.\/a\.js"/
   )
 })
@@ -916,7 +924,12 @@ test("bundle: rejects an entry export that leads nowhere", () => {
 })
 
 test("bundle: rejects an entry export of a binding that does not exist", () => {
-  assert.throws(() => run({ entry: "export { nope }" }), /Cannot resolve "nope" exported by "entry"/)
+  assert.throws(() => run({ entry: "export { nope }" }), /Exported binding 'nope' needs to refer to a top-level declared variable/)
+})
+
+test("bundle: rejects an entry tree that exports a binding that does not exist", () => {
+  const entry = parse("export { nope }", { lexical: false })
+  assert.throws(() => run({ entry }), /Cannot resolve "nope" exported by "entry"/)
 })
 
 test("bundle: exports a binding whose name is not ascii", () => {

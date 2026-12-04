@@ -125,6 +125,15 @@ function SequenceExpression (node, state) {
   writeSequence(state, node.expressions)
 }
 
+function writesOwnParentheses (node) {
+  if (node.type === 'SequenceExpression') return true
+  return node.type === 'BinaryExpression' && node.operator === 'in'
+}
+
+function ParenthesizedExpression (node, state) {
+  writeWrapped(state, node.expression, !writesOwnParentheses(node.expression))
+}
+
 function isSameSign (operator, argument) {
   if (operator !== '+' && operator !== '-') return false
   if (argument.type !== 'UnaryExpression' && argument.type !== 'UpdateExpression') return false
@@ -263,6 +272,7 @@ module.exports = {
   ObjectExpression,
   ObjectPattern,
   SequenceExpression,
+  ParenthesizedExpression,
   UnaryExpression,
   UpdateExpression,
   AssignmentExpression,
