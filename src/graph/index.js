@@ -21,9 +21,6 @@ module.exports = function graph (tree, options = {}) {
   const load = loader(options.modules || {})
   const collect = options.missing === 'collect'
 
-  // A loader can be backed by anything, including the filesystem, and
-  // resolution probes several candidates per specifier. Reading each id at most
-  // once keeps that from turning into repeated work.
   const sources = new Map()
   function cached (id) {
     if (sources.has(id)) return sources.get(id)
@@ -82,9 +79,6 @@ module.exports = function graph (tree, options = {}) {
   function get (id) {
     const parsed = read(id)
     if (!parsed) throw new Error(`Cannot resolve "${id}"`)
-    // CommonJS is normalized into modules syntax first, so its requires are
-    // seen as the dependencies they are and everything downstream deals with
-    // one module system.
     const converted = options.commonjs === false ? false : commonjs(parsed, id)
     const module = new Module(id, parsed)
     module.commonjs = converted
@@ -93,10 +87,6 @@ module.exports = function graph (tree, options = {}) {
     return module
   }
 
-  // Post order, so a module is appended only after everything it depends on.
-  // A back edge is recorded and skipped rather than followed, which both
-  // terminates the walk and leaves the module at its first finishing position -
-  // the order ESM itself evaluates a cycle in.
   function visit (id, stack) {
     if (visited.has(id)) return
     const index = stack.indexOf(id)

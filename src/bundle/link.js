@@ -4,8 +4,6 @@ const { allocate, sanitize } = require('./deconflict')
 const { text, resolve, keys, forwarded, undecidable } = require('./exports')
 
 function specifiers (module) {
-  // Collected before anything is renamed, so the bindings are still reachable
-  // by the names the source used.
   const result = []
   for (const node of module.tree.body) {
     if (node.type !== 'ImportDeclaration') continue
@@ -27,9 +25,6 @@ function imported (specifier) {
   return text(specifier.imported)
 }
 
-// Rewrites a `ns.foo` member expression into the identifier it resolves to. The
-// member expression becomes an identifier in place, so the node keeps its
-// position in whatever contains it.
 function identifier (node, value) {
   for (const key of Object.keys(node)) delete node[key]
   node.type = 'Identifier'
@@ -46,10 +41,6 @@ function member (reference) {
     : null
 }
 
-// A binding nested between a reference and the top level would capture that
-// reference once it reads `to`, so the nested one moves to a fresh name first.
-// This comes up when a reference is pointed at the name its target ended up with
-// and the referring module happens to declare that name inside a function.
 function clear (module, references, to, context) {
   const conflicts = new Set()
   for (const reference of references) {
@@ -76,18 +67,12 @@ function move (module, binding, to, context) {
   module.finals.set(from, to)
 }
 
-// An import binding leaves along with its declaration, so only its references
-// are pointed at the target. Renaming the binding itself would be refused when
-// two imports land on one name, or when one takes a name that another import of
-// the module still has.
 function redirect (module, binding, to, context) {
   clear(module, binding.references, to, context)
   for (const reference of binding.references) reference.identifier.name = to
   module.finals.set(binding.name, to)
 }
 
-// One local per external binding, shared across modules, so a package imported
-// by several modules still produces a single import.
 function external (source, specifier, name, context) {
   const { used, all, externals, prologue } = context
   const key = imported(specifier)
@@ -105,15 +90,11 @@ function external (source, specifier, name, context) {
   return local
 }
 
-// The import that a re-export from a package stands for.
 function specifier (name) {
   if (name === 'default') return { type: 'ImportDefaultSpecifier' }
   return { type: 'ImportSpecifier', imported: { type: 'Identifier', name } }
 }
 
-// Every module's own declarations claim their names before any import is
-// resolved. Splitting the two means a module in a cycle, which is linked before
-// the dependency it imports from, still finds a final name to point at.
 function declare (module, context) {
   const { used, all } = context
   module.links = specifiers(module)
@@ -133,8 +114,6 @@ function connect (module, context) {
     return dependency && dependency.id ? modules.get(dependency.id) : null
   }
 
-  // `local` is the name to use should the export turn out to come from a
-  // package, in which case there is no declaration to take a name from.
   const final = (result, exported, source, local) => {
     if (!result) throw new Error(`"${exported}" is not exported by "${source}"`)
     if (result.ambiguous) {
@@ -149,8 +128,6 @@ function connect (module, context) {
     return name
   }
 
-  // A namespace the module re-exports has to exist as a real object, so it
-  // cannot be dissolved into its member reads even when every use is static.
   const exported = new Set()
   for (const entry of module.exports.values()) {
     if (entry.kind === 'local') exported.add(entry.local)
@@ -174,8 +151,6 @@ function connect (module, context) {
       }))
       const accesses = item.binding.references.map(member)
       const stars = [...new Set(forwarded(target, lookup))]
-      // With a package star around, a name that is not among the entries may
-      // still come from the package, which only the real object can answer.
       const answerable = (access) => access !== null &&
         (stars.length === 0 || entries.some((entry) => entry.exported === text(access.property)))
 
@@ -184,7 +159,6 @@ function connect (module, context) {
         !exported.has(item.binding.name) &&
         accesses.every(answerable)
       ) {
-        // Every use is a static property read, so the object is never needed.
         for (const [index, access] of accesses.entries()) {
           const property = text(access.property)
           const entry = entries.find((candidate) => candidate.exported === property)

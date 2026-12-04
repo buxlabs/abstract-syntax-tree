@@ -9,8 +9,6 @@ const KEYWORDS = new Set([
   'var', 'void', 'while', 'with', 'yield'
 ])
 
-// A module id is an arbitrary key, so it has to be reduced to something that can
-// appear in an identifier: "./lib/math.js" becomes "math", "3d.js" becomes "_3d".
 function sanitize (id) {
   let base = String(id).replace(/\.[^./]*$/, '')
   base = base.slice(base.lastIndexOf('/') + 1)
@@ -20,12 +18,7 @@ function sanitize (id) {
 }
 
 function names (modules) {
-  // Every unresolved name in every module. Hoisting puts all module bodies in
-  // one scope, so a top level binding that takes one of these would capture
-  // another module's global.
   const reserved = new Set()
-  // Every identifier anywhere, used only to keep a generated name from
-  // colliding with a declaration nested inside some other module.
   const all = new Set()
   for (const module of modules) {
     for (const global of module.scope.globals) reserved.add(global.name)

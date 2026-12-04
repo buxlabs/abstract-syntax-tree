@@ -13,8 +13,6 @@ function declares (node) {
   return node.value.type === 'ArrowFunctionExpression' || node.value.type === 'FunctionExpression'
 }
 
-// Names read through `this` in a body that shares the method's `this`: arrow
-// functions do, other functions and nested classes bring their own.
 function accessed (body) {
   const names = new Set()
 
@@ -47,9 +45,6 @@ function accessed (body) {
   return names
 }
 
-// LCOM4: the number of groups a class falls apart into when methods are
-// joined by sharing a field or by calling each other. One means every method
-// belongs together; more means the class is several classes sharing a name.
 function lcom (members) {
   const parents = members.map((_, index) => index)
   const find = (index) => {
@@ -61,7 +56,6 @@ function lcom (members) {
   const owners = new Map()
   const used = members.map((member, index) => {
     const own = name(member.key, member.computed)
-    // A getter and its setter are one property.
     if (own !== null) {
       if (owners.has(own)) join(index, owners.get(own))
       else owners.set(own, index)
@@ -81,7 +75,6 @@ function lcom (members) {
   return new Set(members.map((_, index) => find(index))).size
 }
 
-// The worst class in the tree, or 0 when there is nothing to measure.
 module.exports = function cohesion (tree) {
   let worst = 0
   const stack = [tree]

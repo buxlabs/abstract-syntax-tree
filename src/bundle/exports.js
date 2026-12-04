@@ -37,9 +37,6 @@ function declared (declaration) {
   return declaration.id ? [declaration.id.name] : []
 }
 
-// Turns a default export into an ordinary declaration so that everything after
-// this point deals with plain bindings. An anonymous default has no binding at
-// all, so one is created under the given name.
 function defaults (node, fallback) {
   const declaration = node.declaration
   if (
@@ -79,9 +76,6 @@ function unique (base, tree) {
   return `${base}$${index}`
 }
 
-// Reads a module's public surface and rewrites its body so no module syntax is
-// left except the imports, which linking needs. Import declarations are kept
-// here and removed once their specifiers have been resolved.
 module.exports = function prepare (module, fallback) {
   const exports = new Map()
   const stars = []
@@ -119,8 +113,6 @@ module.exports = function prepare (module, fallback) {
 
     if (node.type === 'ExportAllDeclaration') {
       if (node.exported) {
-        // `export * as ns from "m"` is the same thing as importing the
-        // namespace and exporting it, and that path is already handled.
         const local = unique(name(node.exported), module.tree)
         body.push({
           type: 'ImportDeclaration',
@@ -156,12 +148,6 @@ function add (list, item) {
   if (!list.some((other) => same(other, item))) list.push(item)
 }
 
-// Follows an exported name towards the module that declares it, through any
-// number of re-exports. A star never carries a default, and two stars offering
-// the same name make it ambiguous, so it is excluded rather than guessed at.
-// When the only way left leads into a package star, the packages that may have
-// the name come back as `guesses`, so that a declaration found along another
-// path still takes precedence.
 function trace (module, exported, lookup, seen) {
   const key = module.id + " " + exported
   if (seen.has(key)) return null
@@ -198,9 +184,6 @@ function trace (module, exported, lookup, seen) {
   return guesses.length > 0 ? { guesses } : null
 }
 
-// A package's names are only known once it loads. With a single package to ask
-// the name has to come from there, and the engine reports it if it does not.
-// With several there is no telling which, so they are returned as `unknown`.
 function resolve (module, exported, lookup) {
   const result = trace(module, exported, lookup, new Set())
   if (!result || !result.guesses) return result
@@ -208,13 +191,11 @@ function resolve (module, exported, lookup) {
   return { unknown: result.guesses.map((guess) => guess.source) }
 }
 
-// Why a name that several packages may provide cannot be linked.
 function undecidable (exported, sources) {
   const list = sources.map((source) => `"${source}"`).join(', ')
   return new Error(`Cannot tell which package provides "${exported}": ${list}`)
 }
 
-// Every name a module exports, including the ones it forwards with a star.
 function keys (module, lookup, seen = new Set()) {
   if (seen.has(module.id)) return []
   seen.add(module.id)
@@ -233,8 +214,6 @@ module.exports.resolve = resolve
 module.exports.undecidable = undecidable
 module.exports.keys = keys
 
-// The packages a module forwards with a star, however many modules the star
-// passes through on the way. What they provide is only known once they load.
 function forwarded (module, lookup, seen = new Set()) {
   if (seen.has(module.id)) return []
   seen.add(module.id)

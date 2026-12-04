@@ -31,7 +31,7 @@ Syntax = {
   ArrayExpression: "ArrayExpression",
   ArrayPattern: "ArrayPattern",
   ArrowFunctionExpression: "ArrowFunctionExpression",
-  AwaitExpression: "AwaitExpression", // CAUTION: It's deferred to ES7.
+  AwaitExpression: "AwaitExpression",
   BlockStatement: "BlockStatement",
   BinaryExpression: "BinaryExpression",
   BreakStatement: "BreakStatement",
@@ -41,8 +41,8 @@ Syntax = {
   ClassBody: "ClassBody",
   ClassDeclaration: "ClassDeclaration",
   ClassExpression: "ClassExpression",
-  ComprehensionBlock: "ComprehensionBlock", // CAUTION: It's deferred to ES7.
-  ComprehensionExpression: "ComprehensionExpression", // CAUTION: It's deferred to ES7.
+  ComprehensionBlock: "ComprehensionBlock",
+  ComprehensionExpression: "ComprehensionExpression",
   ConditionalExpression: "ConditionalExpression",
   ContinueStatement: "ContinueStatement",
   DebuggerStatement: "DebuggerStatement",
@@ -59,7 +59,7 @@ Syntax = {
   ForOfStatement: "ForOfStatement",
   FunctionDeclaration: "FunctionDeclaration",
   FunctionExpression: "FunctionExpression",
-  GeneratorExpression: "GeneratorExpression", // CAUTION: It's deferred to ES7.
+  GeneratorExpression: "GeneratorExpression",
   Identifier: "Identifier",
   IfStatement: "IfStatement",
   ImportExpression: "ImportExpression",
@@ -120,7 +120,7 @@ VisitorKeys = {
   ArrayExpression: ["elements"],
   ArrayPattern: ["elements"],
   ArrowFunctionExpression: ["params", "body"],
-  AwaitExpression: ["argument"], // CAUTION: It's deferred to ES7.
+  AwaitExpression: ["argument"],
   BlockStatement: ["body"],
   BinaryExpression: ["left", "right"],
   BreakStatement: ["label"],
@@ -130,8 +130,8 @@ VisitorKeys = {
   ClassBody: ["body"],
   ClassDeclaration: ["id", "superClass", "body"],
   ClassExpression: ["id", "superClass", "body"],
-  ComprehensionBlock: ["left", "right"], // CAUTION: It's deferred to ES7.
-  ComprehensionExpression: ["blocks", "filter", "body"], // CAUTION: It's deferred to ES7.
+  ComprehensionBlock: ["left", "right"],
+  ComprehensionExpression: ["blocks", "filter", "body"],
   ConditionalExpression: ["test", "consequent", "alternate"],
   ContinueStatement: ["label"],
   DebuggerStatement: [],
@@ -148,7 +148,7 @@ VisitorKeys = {
   ForOfStatement: ["left", "right", "body"],
   FunctionDeclaration: ["id", "params", "body"],
   FunctionExpression: ["id", "params", "body"],
-  GeneratorExpression: ["blocks", "filter", "body"], // CAUTION: It's deferred to ES7.
+  GeneratorExpression: ["blocks", "filter", "body"],
   Identifier: [],
   IfStatement: ["test", "consequent", "alternate"],
   ImportExpression: ["source"],
@@ -203,7 +203,6 @@ VisitorKeys = {
   JSXExpressionContainer: ["expression"],
 }
 
-// unique id
 BREAK = {}
 SKIP = {}
 REMOVE = {}
@@ -242,8 +241,6 @@ function Element(node, path, wrap, ref) {
 
 function Controller() {}
 
-// API:
-// return property path array from root to current node
 Controller.prototype.path = function path() {
   var i, iz, j, jz, result, element
 
@@ -257,12 +254,10 @@ Controller.prototype.path = function path() {
     }
   }
 
-  // root node
   if (!this.__current.path) {
     return null
   }
 
-  // first node is sentinel, second node is root element
   result = []
   for (i = 2, iz = this.__leavelist.length; i < iz; ++i) {
     element = this.__leavelist[i]
@@ -272,19 +267,14 @@ Controller.prototype.path = function path() {
   return result
 }
 
-// API:
-// return type of current node
 Controller.prototype.type = function () {
   var node = this.current()
   return node.type || this.__current.wrap
 }
 
-// API:
-// return array of parent elements
 Controller.prototype.parents = function parents() {
   var i, iz, result
 
-  // first node is sentinel
   result = []
   for (i = 1, iz = this.__leavelist.length; i < iz; ++i) {
     result.push(this.__leavelist[i].node)
@@ -293,8 +283,6 @@ Controller.prototype.parents = function parents() {
   return result
 }
 
-// API:
-// return current node
 Controller.prototype.current = function current() {
   return this.__current.node
 }
@@ -319,26 +307,18 @@ Controller.prototype.__execute = function __execute(callback, element) {
   return result
 }
 
-// API:
-// notify control skip / break
 Controller.prototype.notify = function notify(flag) {
   this.__state = flag
 }
 
-// API:
-// skip child nodes of current node
 Controller.prototype.skip = function () {
   this.notify(SKIP)
 }
 
-// API:
-// break traversals
 Controller.prototype["break"] = function () {
   this.notify(BREAK)
 }
 
-// API:
-// remove node
 Controller.prototype.remove = function () {
   this.notify(REMOVE)
 }
@@ -357,10 +337,6 @@ Controller.prototype.__initialize = function (root, visitor) {
     this.__fallback = visitor.fallback
   }
 
-  // Visitor keys override the defaults; any node type the visitor does not
-  // mention keeps its default child keys. Spreading defines each key rather
-  // than assigning it, so a key named __proto__ is stored like any other
-  // instead of reaching the setter on Object.prototype.
   this.__keys = visitor.keys ? { ...VisitorKeys, ...visitor.keys } : VisitorKeys
 }
 
@@ -403,11 +379,9 @@ Controller.prototype.traverse = function traverse(root, visitor) {
 
   sentinel = {}
 
-  // reference
   worklist = this.__worklist
   leavelist = this.__leavelist
 
-  // initialize
   worklist.push(new Element(root, null, null, null))
   leavelist.push(new Element(null, null, null, null))
 
@@ -446,8 +420,6 @@ Controller.prototype.traverse = function traverse(root, visitor) {
         if (this.__fallback) {
           candidates = this.__fallback(node)
         } else {
-          // TODO we'd like to iterate through custom nodes too
-          // we could try to deduce candidates
           throw new Error("Unknown node type " + nodeType + ".")
         }
       }
@@ -521,11 +493,9 @@ Controller.prototype.replace = function replace(root, visitor) {
     var i, key, nextElem, parent
 
     if (element.ref.remove()) {
-      // When the reference is an element of an array.
       key = element.ref.key
       parent = element.ref.parent
 
-      // If removed from array, then decrease following items' keys.
       i = worklist.length
       while (i--) {
         nextElem = worklist[i]
@@ -543,11 +513,9 @@ Controller.prototype.replace = function replace(root, visitor) {
 
   sentinel = {}
 
-  // reference
   worklist = this.__worklist
   leavelist = this.__leavelist
 
-  // initialize
   outer = {
     root: root,
   }
@@ -563,15 +531,12 @@ Controller.prototype.replace = function replace(root, visitor) {
 
       target = this.__execute(visitor.leave, element)
 
-      // node may be replaced with null,
-      // so distinguish between undefined and null in this place
       if (
         target !== undefined &&
         target !== BREAK &&
         target !== SKIP &&
         target !== REMOVE
       ) {
-        // replace
         element.ref.replace(target)
       }
 
@@ -587,15 +552,12 @@ Controller.prototype.replace = function replace(root, visitor) {
 
     target = this.__execute(visitor.enter, element)
 
-    // node may be replaced with null,
-    // so distinguish between undefined and null in this place
     if (
       target !== undefined &&
       target !== BREAK &&
       target !== SKIP &&
       target !== REMOVE
     ) {
-      // replace
       element.ref.replace(target)
       element.node = target
     }
@@ -609,7 +571,6 @@ Controller.prototype.replace = function replace(root, visitor) {
       return outer.root
     }
 
-    // node may be null
     node = element.node
     if (!node) {
       continue
@@ -628,8 +589,6 @@ Controller.prototype.replace = function replace(root, visitor) {
       if (this.__fallback) {
         candidates = this.__fallback(node)
       } else {
-        // TODO we'd like to iterate through custom nodes too
-        // we could try to deduce candidates
         throw new Error("Unknown node type " + nodeType + ".")
       }
     }

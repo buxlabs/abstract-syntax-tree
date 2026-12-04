@@ -27,7 +27,6 @@ function source (node, free) {
     : null
 }
 
-// `module.exports` on the left of an assignment, or `exports.name`.
 function assigned (node, free) {
   if (node.type !== 'ExpressionStatement') return null
   const { expression } = node
@@ -64,8 +63,6 @@ function declaration (local, value) {
   }
 }
 
-// Named exports for the statically known keys of `module.exports = { ... }`.
-// Node does the same thing, so `import { a } from "cjs"` keeps working.
 function properties (object, names) {
   const specifiers = []
   if (object.type !== 'ObjectExpression') return specifiers
@@ -94,9 +91,6 @@ function detect (tree, free) {
   for (const node of tree.body) {
     if (assigned(node, free)) return true
   }
-  // Any require at all, not just a top level one. A require nested in a
-  // function cannot be converted, and finding it here means it is refused by
-  // name rather than left in the output as a call to nothing.
   let found = false
   walk(tree, (node) => {
     if (call(node, free)) found = true
@@ -104,15 +98,7 @@ function detect (tree, free) {
   return found
 }
 
-// Converts the static shape of a CommonJS module into the equivalent modules
-// syntax, so the rest of the pipeline only ever deals with one module system.
-// Only what can be understood without running the code is accepted; anything
-// else is refused by name rather than translated into something that looks
-// right and behaves differently.
 module.exports = function commonjs (tree, id) {
-  // `require`, `module` and `exports` only mean CommonJS when they are free.
-  // A module that declares its own is an ordinary script, and converting it
-  // would delete the declaration and change what the code does.
   const root = scope(tree)
   const free = (node) => {
     const reference = root.getReference(node)
@@ -177,9 +163,6 @@ module.exports = function commonjs (tree, id) {
           body.push(declaration(declarator.id.name, value))
           continue
         }
-        // A pattern reads properties off whatever the module exported, which is
-        // only knowable at runtime, so the whole value is imported and the
-        // pattern is kept as it was written.
         const local = unique(`${declarator.id.type === 'ObjectPattern' ? 'object' : 'array'}$cjs`, taken)
         taken.add(local)
         body.push(declaration(local, value))

@@ -8,8 +8,6 @@ const { allocate } = require("../src/bundle/deconflict")
 const output = (tree) => generate(tree).replace(/\s+/g, " ").trim()
 const run = (modules, options) => output(bundle(modules.entry, { modules, ...options }))
 
-// Reparsing does not reject duplicate declarations, so anything that renames is
-// checked against a real engine as well.
 const evaluate = (modules, options) => {
   const source = generate(bundle(modules.entry, { modules, ...options }))
   return execFileSync(process.execPath, ["--input-type=module", "--eval", source], {
@@ -18,10 +16,6 @@ const evaluate = (modules, options) => {
     env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" }
   }).trim()
 }
-
-// ---------------------------------------------------------------------------
-// basics
-// ---------------------------------------------------------------------------
 
 test("bundle: returns a module program", () => {
   const tree = bundle("const x = 1; x", { modules: {} })
@@ -88,10 +82,6 @@ test("bundle: keeps a side effect only import", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// ordering
-// ---------------------------------------------------------------------------
-
 test("bundle: places a dependency before its importer", () => {
   assert.equal(
     run({ entry: 'import "./a.js"; console.log(2)', "./a.js": "console.log(1)" }),
@@ -110,10 +100,6 @@ test("bundle: includes a shared dependency once", () => {
     "console.log(1);"
   )
 })
-
-// ---------------------------------------------------------------------------
-// deconflicting
-// ---------------------------------------------------------------------------
 
 test("bundle: renames a binding that collides with a dependency", () => {
   assert.equal(
@@ -184,10 +170,6 @@ test("bundle: leaves nested scopes alone", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// default exports
-// ---------------------------------------------------------------------------
-
 test("bundle: names an anonymous default function", () => {
   assert.equal(
     run({ entry: 'import f from "./a.js"; f()', "./a.js": "export default function () {}" }),
@@ -222,10 +204,6 @@ test("bundle: sanitizes a module id used for a default name", () => {
     "const _3d_default = 42; _3d_default;"
   )
 })
-
-// ---------------------------------------------------------------------------
-// namespaces
-// ---------------------------------------------------------------------------
 
 test("bundle: dissolves a namespace used only for static reads", () => {
   assert.equal(
@@ -288,10 +266,6 @@ test("bundle: throws for a namespace read that is not exported", () => {
     /"nope" is not exported by "\.\/m\.js"/
   )
 })
-
-// ---------------------------------------------------------------------------
-// re-exports
-// ---------------------------------------------------------------------------
 
 test("bundle: follows a named re-export", () => {
   assert.equal(
@@ -383,10 +357,6 @@ test("bundle: throws for a name two stars both provide", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// entry exports
-// ---------------------------------------------------------------------------
-
 test("bundle: keeps the entry's own exports", () => {
   assert.equal(run({ entry: "export const answer = 42" }), "const answer = 42; export {answer};")
 })
@@ -422,10 +392,6 @@ test("bundle: keeps an entry export from being pruned", () => {
     "const a = 1; export {a};"
   )
 })
-
-// ---------------------------------------------------------------------------
-// externals
-// ---------------------------------------------------------------------------
 
 test("bundle: keeps a bare specifier as an import", () => {
   assert.equal(
@@ -471,10 +437,6 @@ test("bundle: treats a null from resolve as external", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// errors
-// ---------------------------------------------------------------------------
-
 test("bundle: throws for a module that cannot be resolved", () => {
   assert.throws(() => run({ entry: 'import "./nope.js"' }), /Cannot resolve "\.\/nope\.js" from "entry"/)
 })
@@ -492,10 +454,6 @@ test("bundle: throws for a missing default export", () => {
     /"default" is not exported by "\.\/a\.js"/
   )
 })
-
-// ---------------------------------------------------------------------------
-// cycles
-// ---------------------------------------------------------------------------
 
 test("bundle: terminates on a cycle", () => {
   assert.equal(
@@ -529,10 +487,6 @@ test("bundle: throws on a cycle when asked to", () => {
 test("bundle: allows cycles by default", () => {
   assert.doesNotThrow(() => run({ entry: 'import "./a.js"', "./a.js": 'import "./a.js"' }))
 })
-
-// ---------------------------------------------------------------------------
-// tree shaking
-// ---------------------------------------------------------------------------
 
 test("bundle: removes an export nothing imports", () => {
   assert.equal(
@@ -577,10 +531,6 @@ test("bundle: keeps everything when tree shaking is off", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// live bindings
-// ---------------------------------------------------------------------------
-
 test("bundle: keeps an exported binding live", () => {
   assert.equal(
     evaluate({
@@ -590,10 +540,6 @@ test("bundle: keeps an exported binding live", () => {
     "2"
   )
 })
-
-// ---------------------------------------------------------------------------
-// passed through untouched
-// ---------------------------------------------------------------------------
 
 test("bundle: leaves import.meta alone", () => {
   assert.equal(run({ entry: "console.log(import.meta.url)" }), "console.log(import.meta.url);")
@@ -622,10 +568,6 @@ test("bundle: keeps the meaning of a moved nested binding", () => {
     "1,99"
   )
 })
-
-// ---------------------------------------------------------------------------
-// less common shapes
-// ---------------------------------------------------------------------------
 
 test("bundle: exports the names declared by a destructuring pattern", () => {
   assert.equal(
@@ -755,10 +697,6 @@ test("bundle: exports nothing for a hand built declaration without a name", () =
   assert.deepEqual(result.body.map((node) => node.type), ["FunctionDeclaration"])
 })
 
-// ---------------------------------------------------------------------------
-// re-exports from packages
-// ---------------------------------------------------------------------------
-
 test("bundle: imports a name that a module re-exports from a package", () => {
   assert.equal(
     run({ entry: 'import { b } from "./a.js"; b', "./a.js": 'export { b } from "pkg"' }),
@@ -829,10 +767,6 @@ test("bundle: runs a re-export from a package", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// names that nested declarations also use
-// ---------------------------------------------------------------------------
-
 test("bundle: does not let a parameter capture a namespace read", () => {
   assert.equal(
     evaluate({
@@ -867,10 +801,6 @@ test("bundle: does not let a parameter capture a namespace read from a package",
     "2"
   )
 })
-
-// ---------------------------------------------------------------------------
-// imports that land on one name or trade names
-// ---------------------------------------------------------------------------
 
 test("bundle: imports one export under two names", () => {
   assert.equal(
@@ -918,11 +848,6 @@ test("bundle: re-exports imports that trade names", () => {
   )
 })
 
-// ---------------------------------------------------------------------------
-// entry exports that come from packages
-// ---------------------------------------------------------------------------
-
-// Imports the bundle itself, so what it exports is checked by a real engine.
 const load = (modules) => {
   const source = generate(bundle(modules.entry, { modules }))
   return import("data:text/javascript," + encodeURIComponent(source))
@@ -998,10 +923,6 @@ test("bundle: exports a binding whose name is not ascii", () => {
   assert.equal(run({ entry: "const café = 1; export { café as coffee }" }), "const café = 1; export {café as coffee};")
 })
 
-// ---------------------------------------------------------------------------
-// packages loaded for their side effects
-// ---------------------------------------------------------------------------
-
 test("bundle: keeps a side effect import of a package", () => {
   assert.equal(run({ entry: 'import "pkg"; a()' }), 'import "pkg"; a();')
 })
@@ -1042,10 +963,6 @@ test("bundle: keeps a re-export from a module that was not found", () => {
     'import {b} from "./nope.js"; b;'
   )
 })
-
-// ---------------------------------------------------------------------------
-// namespaces that include a package
-// ---------------------------------------------------------------------------
 
 const data = (source) => "data:text/javascript," + source
 
@@ -1101,10 +1018,6 @@ test("bundle: shares a package namespace with a direct import of it", () => {
     "true"
   )
 })
-
-// ---------------------------------------------------------------------------
-// names that come through a package star
-// ---------------------------------------------------------------------------
 
 test("bundle: imports a name through a package star", () => {
   assert.equal(
@@ -1197,4 +1110,37 @@ test("bundle: forwards a name the entry re-exports through a package star", () =
     run({ entry: 'export { b, c as d } from "./a.js"', "./a.js": 'export * from "pkg"' }),
     'export {b, c as d} from "pkg";'
   )
+})
+
+test("bundle: does not forward a default through a star", () => {
+  const result = evaluate({
+    entry: 'import * as ns from "./a.js"; console.log(Object.keys(ns).join())',
+    "./a.js": 'export * from "./b.js"',
+    "./b.js": "export default 1; export const named = 2"
+  })
+  assert.equal(result, "named")
+})
+
+test("bundle: turns a namespace member into a plain identifier", () => {
+  const tree = bundle('import * as ns from "./a.js"; log(ns.value)', {
+    modules: { "./a.js": "export const value = 1" }
+  })
+  const [call] = AbstractSyntaxTree.find(tree, "CallExpression")
+  assert.deepEqual(call.arguments[0], { type: "Identifier", name: "value" })
+})
+
+test("bundle: keeps a name forwarded from a package live", () => {
+  const counter = "data:text/javascript,export let count = 1; export const increase = () => count++"
+  const result = evaluate({
+    entry: 'import * as ns from "./a.js"; const before = ns.count; ns.increase(); console.log(before, ns.count)',
+    "./a.js": `export * from "${counter}"`
+  })
+  assert.equal(result, "1 2")
+})
+
+test("bundle: moves the statements of a given tree into the result", () => {
+  const dependency = parse("const value = 1; export { value }", { module: true })
+  const [statement] = dependency.body
+  const result = bundle('import { value } from "./a.js"; console.log(value)', { modules: { "./a.js": dependency } })
+  assert.strictEqual(result.body[0], statement)
 })

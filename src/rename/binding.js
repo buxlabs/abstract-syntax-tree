@@ -15,11 +15,6 @@ function contains (ancestor, scope) {
   return false
 }
 
-// Two bindings can share a declaring identifier. A class declares its own name
-// twice, once in the enclosing scope and once in the class scope, and both
-// bindings point at the same `node.id`. Renaming one of them rewrites
-// `class Foo` while leaving the self references in the body bound to a name
-// that no longer exists, so the pair has to move together.
 function targets (root, binding) {
   const result = [binding]
   if (!binding.identifier) return result
@@ -33,11 +28,6 @@ function targets (root, binding) {
   return result
 }
 
-// Renaming can rebind identifiers that are not part of the rename at all, and
-// the result is valid code that means something else. Both directions have to
-// be rejected: the binding's own references falling into an inner declaration
-// of the new name, and references that used to reach past this scope starting
-// to resolve here instead.
 function verify (binding, to) {
   const existing = binding.scope.getBinding(to)
   if (existing && existing !== binding) {

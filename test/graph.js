@@ -5,10 +5,6 @@ const { parse, graph } = AbstractSyntaxTree
 
 const run = (entry, modules, options) => graph(entry, { modules, ...options })
 
-// ---------------------------------------------------------------------------
-// basics
-// ---------------------------------------------------------------------------
-
 test("graph: returns the entry when it has no dependencies", () => {
   const result = run("const x = 1", {})
   assert.deepEqual(result.order, ["entry"])
@@ -38,10 +34,6 @@ test("graph: exposes parsed modules by id", () => {
   assert.equal(result.modules.get("./a.js").id, "./a.js")
 })
 
-// ---------------------------------------------------------------------------
-// module sources
-// ---------------------------------------------------------------------------
-
 test("graph: accepts module sources as strings", () => {
   assert.deepEqual(run('import "./a.js"', { "./a.js": "const x = 1" }).order, ["./a.js", "entry"])
 })
@@ -64,10 +56,6 @@ test("graph: accepts the entry as a tree", () => {
   const result = run(parse('import "./a.js"'), { "./a.js": "const x = 1" })
   assert.deepEqual(result.order, ["./a.js", "entry"])
 })
-
-// ---------------------------------------------------------------------------
-// ordering
-// ---------------------------------------------------------------------------
 
 test("graph: places a dependency before its importer", () => {
   const result = run('import { PI } from "./math.js"; PI', { "./math.js": "export const PI = 3.14" })
@@ -100,10 +88,6 @@ test("graph: follows a chain", () => {
   assert.deepEqual(result.order, ["./c.js", "./b.js", "./a.js", "entry"])
 })
 
-// ---------------------------------------------------------------------------
-// cycles
-// ---------------------------------------------------------------------------
-
 test("graph: reports a cycle instead of hanging", () => {
   const result = run('import "./a.js"', {
     "./a.js": 'import "./b.js"',
@@ -127,10 +111,6 @@ test("graph: reports no cycles for an acyclic graph", () => {
   const result = run('import "./a.js"', { "./a.js": "const x = 1" })
   assert.deepEqual(result.cycles, [])
 })
-
-// ---------------------------------------------------------------------------
-// externals
-// ---------------------------------------------------------------------------
 
 test("graph: treats a bare specifier as external", () => {
   const result = run('import Library from "library"', {})
@@ -173,10 +153,6 @@ test("graph: accepts external as a predicate", () => {
   assert.deepEqual(seen, [["./a.js", "entry"]])
   assert.deepEqual(result.externals, ["./a.js"])
 })
-
-// ---------------------------------------------------------------------------
-// resolution
-// ---------------------------------------------------------------------------
 
 test("graph: calls resolve with the specifier and the importer", () => {
   const seen = []
@@ -222,10 +198,6 @@ test("graph: prefers an exact key over path resolution", () => {
   assert.deepEqual(result.order, ["./a", "entry"])
 })
 
-// ---------------------------------------------------------------------------
-// missing modules
-// ---------------------------------------------------------------------------
-
 test("graph: throws for an unresolvable relative specifier", () => {
   assert.throws(() => run('import "./nope.js"', {}), /Cannot resolve "\.\/nope\.js" from "entry"/)
 })
@@ -239,10 +211,6 @@ test("graph: collects missing modules when asked", () => {
 test("graph: reports no missing modules by default", () => {
   assert.deepEqual(run('import "./a.js"', { "./a.js": "const x = 1" }).missing, [])
 })
-
-// ---------------------------------------------------------------------------
-// module syntax that creates edges
-// ---------------------------------------------------------------------------
 
 test("graph: follows a named re-export", () => {
   const result = run('export { a } from "./a.js"', { "./a.js": "export const a = 1" })
@@ -313,4 +281,16 @@ test("graph: accepts a function deciding what is external", () => {
 test("graph: ignores an external option it does not understand", () => {
   const result = run('import "./a.js"', { "./a.js": "" }, { external: "./a.js" })
   assert.deepEqual(result.externals, [])
+})
+
+test("graph: reads every id from the loader once", () => {
+  const files = { "./a.js": 'import "./b.js"', "./b.js": "" }
+  const reads = []
+  graph('import "./a.js"; import "./b.js"', {
+    modules: (id) => {
+      reads.push(id)
+      return files[id]
+    }
+  })
+  assert.deepEqual(reads, [...new Set(reads)])
 })

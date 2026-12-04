@@ -5,9 +5,6 @@ const isPure = require('./isPure')
 
 const DECLARATION_KINDS = new Set(['var', 'let', 'const'])
 
-// Only declarations that live directly in a statement list can be removed
-// safely. Removing one from e.g. an unbraced `if (x) var y = 1` would leave a
-// hole where a statement is required.
 const STATEMENT_LISTS = new Set(['Program', 'BlockStatement', 'StaticBlock', 'SwitchCase'])
 
 function collectSafe (tree) {
@@ -23,8 +20,6 @@ function collectSafe (tree) {
   return nodes
 }
 
-// Declarations that are exported are part of the module's public interface and
-// must be kept even when they are not referenced locally.
 function collectExported (tree) {
   const nodes = new Set()
   walk(tree, (node) => {
@@ -69,8 +64,6 @@ function size (tree) {
 }
 
 module.exports = function prune (tree) {
-  // Removing a binding can leave another one unused, so keep going until a pass
-  // no longer removes anything.
   while (true) {
     const root = scope(tree)
     const exported = collectExported(tree)
@@ -80,7 +73,6 @@ module.exports = function prune (tree) {
     if (nodes.size === 0) break
     const before = size(tree)
     remove(tree, (node) => (nodes.has(node) ? null : node))
-    // Guards against looping forever if a removal ever fails to shrink the tree.
     /* node:coverage disable */
     if (size(tree) >= before) break
     /* node:coverage enable */

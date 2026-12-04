@@ -13,9 +13,6 @@ function file (id) {
   }
 }
 
-// Node resolves packages to their real path, so every id is canonicalized the
-// same way. Without it the same file reached through a symlink and through a
-// relative path would be two different modules and get bundled twice.
 function real (id) {
   try {
     return fs.realpathSync(id)
@@ -31,8 +28,6 @@ function candidates (id) {
   return result
 }
 
-// Reads a module. Anything unreadable is undefined rather than an error,
-// because a module id is only a candidate until it resolves.
 function modules (id) {
   try {
     return fs.readFileSync(id, 'utf8')
@@ -45,8 +40,6 @@ function bare (specifier) {
   return !specifier.startsWith('.') && !path.isAbsolute(specifier)
 }
 
-// Node's own algorithm, so package walking, main, exports maps, subpaths and
-// scoped names all behave the way they do everywhere else.
 function installed (specifier, importer) {
   try {
     return require.resolve(specifier, { paths: [path.dirname(path.resolve(importer))] })
@@ -55,18 +48,10 @@ function installed (specifier, importer) {
   }
 }
 
-// Resolves against the importer's directory, so nothing depends on the working
-// directory. A relative specifier that matches no file is left unresolved,
-// which graph and bundle then report as missing.
-//
-// A bare specifier names a package. By default it stays an import, the way it
-// does in every other bundler; pass { packages: true } to read it out of
-// node_modules and pull it into the bundle instead.
 function resolver ({ packages = false } = {}) {
   return function resolve (specifier, importer) {
     if (bare(specifier)) {
       if (!packages) return null
-      // Builtins can be named with or without the prefix.
       if (specifier.startsWith('node:') || isBuiltin(specifier)) return null
       const id = installed(specifier, importer)
       return id === undefined ? undefined : real(id)

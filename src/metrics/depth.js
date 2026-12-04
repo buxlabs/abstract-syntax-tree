@@ -11,9 +11,6 @@ const NESTING = new Set([
   'TryStatement'
 ])
 
-// Control flow nests; functions and blocks are transparent, so a callback
-// inside a loop is as deep as the loop around it. An `else if` continues the
-// chain it belongs to rather than nesting inside it.
 module.exports = function depth (tree) {
   let deepest = 0
 

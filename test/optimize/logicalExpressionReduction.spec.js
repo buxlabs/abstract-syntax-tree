@@ -59,7 +59,6 @@ test("logicalExpressionReduction keeps a NaN result as the NaN identifier", () =
   assert.deepEqual(tree.source, "const foo = NaN;\n")
 })
 
-// The parser reads `null` as a literal, but a tree built by hand can name it.
 test("logicalExpressionReduction: treats a null identifier as null", () => {
   const node = {
     type: "LogicalExpression",

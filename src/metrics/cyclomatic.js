@@ -21,8 +21,6 @@ function decision (node) {
   return false
 }
 
-// McCabe: one path through the code, plus one for every decision that can
-// send it somewhere else.
 module.exports = function cyclomatic (tree) {
   let total = 1
   const stack = [tree]

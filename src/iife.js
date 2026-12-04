@@ -1,6 +1,3 @@
-// An IIFE (Immediately Invoked Function Expression)
-// is a JavaScript function that runs as soon as it is defined.
-
 module.exports = function iife (body) {
   body = Array.isArray(body) ? body : [body].filter(Boolean)
   return {

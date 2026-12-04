@@ -32,7 +32,6 @@ function declaration (source, entries) {
   }
 }
 
-// Every package the modules ask for, in the order they would have been loaded.
 function requested (module, modules, seen = new Set()) {
   if (seen.has(module.id)) return []
   seen.add(module.id)
@@ -42,9 +41,6 @@ function requested (module, modules, seen = new Set()) {
   })
 }
 
-// Rebuilds the external imports, one declaration per source. The syntax has no
-// way to name a namespace next to named imports, so a source that needs both
-// gets a second declaration for the namespace.
 function declarations (source, entries) {
   const namespaces = entries.filter((entry) => entry.specifier.type === 'ImportNamespaceSpecifier')
   const others = entries.filter((entry) => !namespaces.includes(entry))
@@ -54,9 +50,6 @@ function declarations (source, entries) {
   return [declaration(source, namespaces), declaration(source, others)]
 }
 
-// A package that nothing is imported from is still loaded for its side effects.
-// One that the bundle forwards from is loaded by doing so, and only needs an
-// import of its own when a later package would otherwise be loaded ahead of it.
 function imports (prologue, sources, forwards) {
   const grouped = new Map(sources.map((source) => [source, []]))
   for (const entry of prologue) {
@@ -80,10 +73,6 @@ function reexport (source, specifiers) {
   }
 }
 
-// The entry's own exports are stripped with everyone else's and re-emitted here,
-// because deconflicting can rename the binding behind a public name. What comes
-// from a package has no binding in the bundle, so it is forwarded from there, in
-// the order the packages are to be loaded.
 function exports (entry, lookup, sources) {
   const locals = []
   const packages = new Map()
@@ -100,7 +89,6 @@ function exports (entry, lookup, sources) {
     }
     const local = result && result.module.finals.get(result.local)
     if (!local) throw new Error(`Cannot resolve "${exported}" exported by "${entry.id}"`)
-    // A binding is always an identifier, whatever characters it is made of.
     locals.push(specifier({ type: 'Identifier', name: local }, exported))
   }
 

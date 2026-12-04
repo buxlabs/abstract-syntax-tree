@@ -31,10 +31,6 @@ test("it is exposed as a static method", () => {
   assert.deepEqual(generate(tree), "const a = 1;\n")
 })
 
-// ---------------------------------------------------------------------------
-// the keys option
-// ---------------------------------------------------------------------------
-
 test("it visits the children named by a custom key", () => {
   const { traverse } = AbstractSyntaxTree
   const visited = []
@@ -90,9 +86,6 @@ test("it lets a custom key override a default one", () => {
   assert.deepEqual(visited, ["Program", "visited"])
 })
 
-// `__proto__` is the one key name that assignment treats specially, because
-// setting it reaches the accessor on Object.prototype. Merging has to store it
-// like any other name instead.
 test("it keeps the default keys when the keys option has an own __proto__ property", () => {
   const { parse, traverse } = AbstractSyntaxTree
   const keys = {}
@@ -124,10 +117,6 @@ test("it keeps a key named constructor", () => {
   })
   assert.deepEqual(visited, ["constructor", "a"])
 })
-
-// ---------------------------------------------------------------------------
-// controller, fallbacks and edge cases
-// ---------------------------------------------------------------------------
 
 const { parse, traverse, replace } = AbstractSyntaxTree
 const identifier = (name) => ({ type: "Identifier", name })
@@ -296,8 +285,6 @@ test("replace: treats an object property without a type as a Property", () => {
   assert.deepEqual(names, ["a", "b"])
 })
 
-// Removal shifts the remaining references into the same array, and has to stop
-// at one that already points before the removed element.
 test("replace: removes from a list that two keys share", () => {
   const list = [identifier("a"), identifier("b")]
   const tree = { type: "Custom", first: list, second: list }

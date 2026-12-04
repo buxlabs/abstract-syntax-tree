@@ -33,7 +33,6 @@ module.exports = function analyze (tree) {
     }
   }
 
-  // Declaration target, e.g. `const { a, b = c } = d` binds a and b.
   function bind (node, scope, kind, declaration) {
     if (!node) return
     switch (node.type) {
@@ -65,7 +64,6 @@ module.exports = function analyze (tree) {
     }
   }
 
-  // Assignment target, e.g. `[a, b] = c` writes to a and b without declaring them.
   function assign (node, scope, parent) {
     if (!node) return
     switch (node.type) {
@@ -276,8 +274,6 @@ module.exports = function analyze (tree) {
     }
   }
 
-  // node -> reference index backing Scope#getReference, kept off the enumerable
-  // data model so the tree stays clean to inspect and serialize
   Object.defineProperty(root, '_references', { value: references })
 
   return root

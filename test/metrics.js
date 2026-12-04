@@ -8,10 +8,6 @@ const cognitive = (source) => metrics(source).complexity.cognitive
 const depth = (source) => metrics(source).depth
 const cohesion = (source) => metrics(source).cohesion
 
-// ---------------------------------------------------------------------------
-// shape
-// ---------------------------------------------------------------------------
-
 test("metrics: returns the three metrics", () => {
   assert.deepEqual(Object.keys(metrics("const a = 1")), ["complexity", "depth", "cohesion"])
 })
@@ -37,10 +33,6 @@ test("metrics: handles an empty program", () => {
   assert.equal(result.depth, 0)
   assert.equal(result.cohesion, 0)
 })
-
-// ---------------------------------------------------------------------------
-// cyclomatic complexity
-// ---------------------------------------------------------------------------
 
 test("cyclomatic: starts at one", () => {
   assert.equal(cyclomatic("const a = 1; a + 1"), 1)
@@ -86,10 +78,6 @@ test("cyclomatic: ignores operators that do not branch", () => {
 test("cyclomatic: adds up across functions", () => {
   assert.equal(cyclomatic("function a () { if (x) {} } const b = () => { if (y) {} }"), 3)
 })
-
-// ---------------------------------------------------------------------------
-// cognitive complexity
-// ---------------------------------------------------------------------------
 
 test("cognitive: starts at zero", () => {
   assert.equal(cognitive(""), 0)
@@ -213,10 +201,6 @@ test("cognitive: ranks a flat switch below the same branches nested", () => {
   assert.ok(cognitive(flat) < cognitive(nested))
 })
 
-// ---------------------------------------------------------------------------
-// depth
-// ---------------------------------------------------------------------------
-
 test("depth: is zero without control flow", () => {
   assert.equal(depth("function a () { return 1 }"), 0)
 })
@@ -244,10 +228,6 @@ test("depth: reports the deepest branch", () => {
 test("depth: sees through functions", () => {
   assert.equal(depth("for (;;) { items.forEach(function () { if (a) {} }) }"), 2)
 })
-
-// ---------------------------------------------------------------------------
-// cohesion
-// ---------------------------------------------------------------------------
 
 test("cohesion: is zero without classes", () => {
   assert.equal(cohesion("function a () { return this.b }"), 0)
@@ -333,4 +313,28 @@ test("metrics: reads string keys as method names", () => {
 
 test("metrics: only counts instance properties holding functions as methods", () => {
   assert.equal(cohesion("class A { static a = () => {}; b; c = 1 }"), 0)
+})
+
+test("metrics: charges a nested else if a flat one", () => {
+  assert.equal(cognitive("for (;;) { if (a) {} else if (b) {} }"), 4)
+})
+
+test("metrics: does not nest what is outside the body of a loop", () => {
+  assert.equal(cognitive("for (let i = a ? 0 : 1; ; ) {}"), 2)
+})
+
+test("metrics: counts a run of one operator once even across parentheses", () => {
+  assert.equal(cognitive("a && (b && c)"), 1)
+})
+
+test("metrics: starts a new run of operators behind another operator", () => {
+  assert.equal(cognitive("a && !(b && c)"), 2)
+})
+
+test("metrics: does not count recursion", () => {
+  assert.equal(cognitive("function f () { f() }"), 0)
+})
+
+test("metrics: does not take this of a nested class for the outer one", () => {
+  assert.equal(cohesion("class A { a () { return this.x } b () { return class { y = this.x } } }"), 2)
 })

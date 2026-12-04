@@ -8,8 +8,6 @@ const { modules, resolve, resolver } = require("../fs")
 
 const { generate, bundle, graph } = AbstractSyntaxTree
 
-// Each case gets its own directory so nothing depends on the working directory
-// or on another test's files.
 function project (files) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ast-fs-")))
   for (const name of Object.keys(files)) {
@@ -23,10 +21,6 @@ function project (files) {
 
 const output = (tree) => generate(tree).replace(/\s+/g, " ").trim()
 const relative = (root, ids) => ids.map((id) => path.relative(root, id))
-
-// ---------------------------------------------------------------------------
-// modules
-// ---------------------------------------------------------------------------
 
 test("fs: reads a file", () => {
   const root = project({ "a.js": "const a = 1" })
@@ -42,10 +36,6 @@ test("fs: returns undefined for a directory", () => {
   const root = project({ "lib/a.js": "const a = 1" })
   assert.equal(modules(path.join(root, "lib")), undefined)
 })
-
-// ---------------------------------------------------------------------------
-// resolve
-// ---------------------------------------------------------------------------
 
 test("fs: resolves a relative specifier against the importer", () => {
   const root = project({ "src/index.js": "", "src/a.js": "" })
@@ -89,13 +79,8 @@ test("fs: returns undefined when nothing matches", () => {
 
 test("fs: does not resolve against the working directory", () => {
   const root = project({ "src/index.js": "", "src/lib/a.js": "" })
-  // "./lib/a.js" only exists under src, never at the process root
   assert.equal(resolve("./lib/a.js", path.join(root, "src/index.js")), path.join(root, "src/lib/a.js"))
 })
-
-// ---------------------------------------------------------------------------
-// graph and bundle from disk
-// ---------------------------------------------------------------------------
 
 test("fs: graphs a project from disk", () => {
   const root = project({
@@ -150,10 +135,6 @@ test("fs: resolves a package specifier when a resolver is layered on top", () =>
   })
   assert.equal(output(tree), "const a = 1; console.log(a);")
 })
-
-// ---------------------------------------------------------------------------
-// node_modules
-// ---------------------------------------------------------------------------
 
 test("fs: leaves a package external by default", () => {
   const root = project({
@@ -243,4 +224,27 @@ test("fs: bundles a module that imports a builtin without the node: prefix", () 
   const entry = path.join(root, "entry.js")
   const tree = bundle(modules(entry), { entry, modules, resolve: resolver({ packages: true }) })
   assert.equal(output(tree), 'import path from "path"; path;')
+})
+
+test("fs: takes a symlink and its target for one module", () => {
+  const root = project({ "index.js": 'import "./a.js"\nimport "./link.js"', "a.js": "" })
+  fs.symlinkSync(path.join(root, "a.js"), path.join(root, "link.js"))
+  const entry = path.join(root, "index.js")
+  const result = graph(modules(entry), { entry, modules, resolve })
+  assert.deepEqual(relative(root, result.order), ["a.js", "index.js"])
+})
+
+test("fs: resolves a directory with an mjs index", () => {
+  const root = project({ "index.js": "", "a/index.mjs": "" })
+  assert.equal(resolve("./a", path.join(root, "index.js")), path.join(root, "a/index.mjs"))
+})
+
+test("fs: follows the exports map of a scoped package", () => {
+  const root = project({
+    "index.js": "",
+    "node_modules/@scope/pkg/package.json": JSON.stringify({ name: "@scope/pkg", exports: { "./util": "./lib/util.js" } }),
+    "node_modules/@scope/pkg/lib/util.js": ""
+  })
+  const find = resolver({ packages: true })
+  assert.equal(find("@scope/pkg/util", path.join(root, "index.js")), path.join(root, "node_modules/@scope/pkg/lib/util.js"))
 })

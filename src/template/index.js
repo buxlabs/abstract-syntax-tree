@@ -4,7 +4,6 @@ const ArrayExpression = require("../nodes/ArrayExpression")
 const Identifier = require("../nodes/Identifier")
 const Literal = require("../nodes/Literal")
 const UnaryExpression = require("../nodes/UnaryExpression")
-// deprecated
 const { builders } = require("ast-types")
 
 const typedArrays = {

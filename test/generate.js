@@ -75,3 +75,10 @@ test("it keeps the tree as it was after generating string names", () => {
   generate(tree)
   assert.equal(tree.body[0].specifiers[0].imported.type, "Literal")
 })
+
+test("it indents with two spaces, ends lines with a newline and leaves comments out by default", () => {
+  const tree = AbstractSyntaxTree.parse("function f () { return 1 }")
+  tree.body[0].comments = [{ type: "Line", value: " note" }]
+  assert.strictEqual(AbstractSyntaxTree.generate(tree), "function f() {\n  return 1;\n}\n")
+  assert.strictEqual(AbstractSyntaxTree.generate(tree, { comments: true }), "// note\nfunction f() {\n  return 1;\n}\n")
+})

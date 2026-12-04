@@ -16,10 +16,6 @@ const evaluate = (modules, options) => {
   }).trim()
 }
 
-// ---------------------------------------------------------------------------
-// imports
-// ---------------------------------------------------------------------------
-
 test("commonjs: converts a top level require", () => {
   assert.equal(
     run({
@@ -65,10 +61,6 @@ test("commonjs: converts several requires in one declaration", () => {
     "const a_default = 1; const b_default = 2; console.log(a_default, b_default);"
   )
 })
-
-// ---------------------------------------------------------------------------
-// exports
-// ---------------------------------------------------------------------------
 
 test("commonjs: exports an assigned identifier as the default", () => {
   assert.equal(
@@ -135,10 +127,6 @@ test("commonjs: shakes an unused export out of a converted module", () => {
   assert.ok(!result.includes("unused"), result)
 })
 
-// ---------------------------------------------------------------------------
-// detection
-// ---------------------------------------------------------------------------
-
 test("commonjs: leaves a module alone", () => {
   assert.equal(
     run({ entry: 'import { a } from "./a.js"; a', "./a.js": "export const a = 1" }),
@@ -168,10 +156,6 @@ test("commonjs: can be turned off", () => {
     /"default" is not exported/
   )
 })
-
-// ---------------------------------------------------------------------------
-// refusals
-// ---------------------------------------------------------------------------
 
 const refuses = (source, pattern) => {
   assert.throws(() => run({ entry: 'import "./a.js"', "./a.js": source }), pattern)
@@ -217,10 +201,6 @@ test("commonjs: names the module it refused", () => {
   refuses("module.exports = __dirname", /Cannot convert "\.\/a\.js" from CommonJS/)
 })
 
-// ---------------------------------------------------------------------------
-// require, module and exports only mean CommonJS when they are free
-// ---------------------------------------------------------------------------
-
 test("commonjs: leaves a module that declares its own require", () => {
   assert.equal(
     run({ entry: 'function require (name) { return name.length }\nconst a = require("abc")\nconsole.log(a)' }),
@@ -255,10 +235,6 @@ test("commonjs: keeps the meaning of a module that shadows require", () => {
     "3"
   )
 })
-
-// ---------------------------------------------------------------------------
-// shapes that are only partly static
-// ---------------------------------------------------------------------------
 
 const convert = (source) => {
   const tree = AbstractSyntaxTree.parse(source)
@@ -295,4 +271,9 @@ test("commonjs: only names the statically known keys of an exported object", () 
 
 test("commonjs: refuses a named export that shadows a declaration", () => {
   assert.throws(() => convert("const a = 1; exports.a = 2"), /"exports\.a" shadows a declaration/)
+})
+
+test("commonjs: never converts a module that already uses export", () => {
+  const result = AbstractSyntaxTree.graph("export const a = 1; exports.b = 2")
+  assert.equal(result.modules.get("entry").commonjs, false)
 })

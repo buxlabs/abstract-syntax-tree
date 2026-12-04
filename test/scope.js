@@ -7,10 +7,6 @@ const Scope = require("../src/scope/Scope")
 const names = (list) => list.map((item) => item.name)
 const child = (parent, type) => parent.children.find((item) => item.type === type)
 
-// ---------------------------------------------------------------------------
-// structure
-// ---------------------------------------------------------------------------
-
 test("scope: returns the root scope of a module", () => {
   const root = scope(parse("const answer = 42"))
   assert.equal(root.type, "module")
@@ -56,10 +52,6 @@ test("scope: is available as a static method", () => {
   assert.equal(typeof AbstractSyntaxTree.scope, "function")
 })
 
-// ---------------------------------------------------------------------------
-// bindings
-// ---------------------------------------------------------------------------
-
 test("scope: collects top level bindings", () => {
   const root = scope(parse("const a = 1; let b = 2; var c = 3"))
   assert.deepEqual(names(root.bindings), ["a", "b", "c"])
@@ -89,10 +81,6 @@ test("scope: declares multiple bindings from one declaration", () => {
   const root = scope(parse("let a = 1, b = 2, c = 3"))
   assert.deepEqual(names(root.bindings), ["a", "b", "c"])
 })
-
-// ---------------------------------------------------------------------------
-// references and resolution
-// ---------------------------------------------------------------------------
 
 test("scope: resolves references to their binding", () => {
   const root = scope(parse("const a = 1; a; a"))
@@ -237,13 +225,8 @@ test("scope: resolves references before their declaration", () => {
 
 test("scope: does not resolve declarations to references of themselves", () => {
   const root = scope(parse("let a = a"))
-  // the initializer reads the binding being declared
   assert.equal(root.getBinding("a").references.length, 1)
 })
-
-// ---------------------------------------------------------------------------
-// globals
-// ---------------------------------------------------------------------------
 
 test("scope: collects unresolved references as globals", () => {
   const root = scope(parse("console.log(answer)"))
@@ -262,10 +245,6 @@ test("scope: reports a global only on the root scope", () => {
   assert.deepEqual(root.children[0].globals, [])
 })
 
-// ---------------------------------------------------------------------------
-// dead code elimination
-// ---------------------------------------------------------------------------
-
 test("scope: reports unreferenced bindings", () => {
   const root = scope(parse("const used = 1; const unused = 2; used"))
   assert.deepEqual(
@@ -281,10 +260,6 @@ test("scope: counts a write as a reference but not as a read", () => {
   assert.equal(binding.reads.length, 0)
   assert.equal(binding.writes.length, 1)
 })
-
-// ---------------------------------------------------------------------------
-// reads / writes (reactivity)
-// ---------------------------------------------------------------------------
 
 test("scope: tracks reads and writes across assignment forms", () => {
   const root = scope(parse("let a = 0; a = 1; a += 2; a++; --a; a"))
@@ -324,10 +299,6 @@ test("scope: does not treat a member assignment as a write to the object", () =>
   assert.equal(binding.reads.length, 2)
   assert.equal(binding.constant, true)
 })
-
-// ---------------------------------------------------------------------------
-// functions
-// ---------------------------------------------------------------------------
 
 test("scope: creates a function scope with params", () => {
   const root = scope(parse("function add (a, b) { return a + b }"))
@@ -406,10 +377,6 @@ test("scope: creates a scope for generators and async functions", () => {
   assert.deepEqual(names(root.globals), ["g", "h"])
 })
 
-// ---------------------------------------------------------------------------
-// arguments
-// ---------------------------------------------------------------------------
-
 test("scope: adds an implicit arguments binding to functions", () => {
   const root = scope(parse("function f () { return arguments }"))
   const binding = root.children[0].getBinding("arguments")
@@ -429,10 +396,6 @@ test("scope: resolves arguments inside an arrow to the enclosing function", () =
   assert.equal(fn.getBinding("arguments").references.length, 1)
   assert.deepEqual(root.globals, [])
 })
-
-// ---------------------------------------------------------------------------
-// var / let / const scoping
-// ---------------------------------------------------------------------------
 
 test("scope: hoists var declarations to the enclosing function scope", () => {
   const root = scope(parse("function f () { { var a = 1 } }"))
@@ -465,10 +428,6 @@ test("scope: exposes the enclosing variable scope", () => {
   assert.equal(root.variableScope, root)
 })
 
-// ---------------------------------------------------------------------------
-// shadowing and lookup
-// ---------------------------------------------------------------------------
-
 test("scope: resolves shadowed references to the innermost binding", () => {
   const root = scope(parse("let a = 1; function f () { let a = 2; return a }"))
   assert.equal(root.getBinding("a").references.length, 0)
@@ -494,10 +453,6 @@ test("scope: lookup returns null for an unknown name", () => {
   const root = scope(parse("const a = 1"))
   assert.equal(root.lookup("missing"), null)
 })
-
-// ---------------------------------------------------------------------------
-// blocks, loops, switch
-// ---------------------------------------------------------------------------
 
 test("scope: creates a scope for a for statement", () => {
   const root = scope(parse("for (let i = 0; i < 3; i++) { i }"))
@@ -552,10 +507,6 @@ test("scope: shares one block scope across switch cases", () => {
   assert.deepEqual(names(root.globals), ["v"])
 })
 
-// ---------------------------------------------------------------------------
-// catch
-// ---------------------------------------------------------------------------
-
 test("scope: binds catch clause parameters", () => {
   const root = scope(parse("try { f() } catch (error) { error }"))
   const clause = child(root, "catch")
@@ -576,10 +527,6 @@ test("scope: supports an optional catch binding", () => {
   assert.deepEqual(clause.bindings, [])
   assert.deepEqual(names(root.globals), ["f", "g"])
 })
-
-// ---------------------------------------------------------------------------
-// destructuring
-// ---------------------------------------------------------------------------
 
 test("scope: binds deeply nested destructuring targets", () => {
   const root = scope(parse("const { a: { b, c: [d] } } = o"))
@@ -650,10 +597,6 @@ test("scope: writes to identifiers in an object assignment pattern", () => {
   assert.deepEqual(names(root.globals), ["source"])
 })
 
-// ---------------------------------------------------------------------------
-// member expressions, properties, keys
-// ---------------------------------------------------------------------------
-
 test("scope: does not treat member properties as references", () => {
   const root = scope(parse("foo.bar.baz"))
   assert.deepEqual(names(root.globals), ["foo"])
@@ -689,10 +632,6 @@ test("scope: reads template literal expressions", () => {
   assert.deepEqual(names(root.globals).sort(), ["a", "b", "tag"])
 })
 
-// ---------------------------------------------------------------------------
-// this, super, meta
-// ---------------------------------------------------------------------------
-
 test("scope: does not treat this as a reference", () => {
   const root = scope(parse("this.x"))
   assert.deepEqual(root.globals, [])
@@ -702,10 +641,6 @@ test("scope: does not treat new.target as a reference", () => {
   const root = scope(parse("function f () { return new.target }"))
   assert.deepEqual(root.globals, [])
 })
-
-// ---------------------------------------------------------------------------
-// labels
-// ---------------------------------------------------------------------------
 
 test("scope: does not treat labels as references", () => {
   const root = scope(parse("outer: for (;;) { break outer }"))
@@ -717,20 +652,12 @@ test("scope: does not treat continue labels as references", () => {
   assert.deepEqual(root.globals, [])
 })
 
-// ---------------------------------------------------------------------------
-// function expressions
-// ---------------------------------------------------------------------------
-
 test("scope: binds a named function expression inside its own scope", () => {
   const root = scope(parse("const f = function factorial () { return factorial }"))
   assert.equal(root.getBinding("factorial"), undefined)
   const inner = root.children[0]
   assert.equal(inner.getBinding("factorial").references.length, 1)
 })
-
-// ---------------------------------------------------------------------------
-// classes
-// ---------------------------------------------------------------------------
 
 test("scope: creates a class scope with the class name visible inside", () => {
   const root = scope(parse("class A extends B { m () { return A } }"))
@@ -768,20 +695,12 @@ test("scope: creates a scope for a class expression", () => {
   assert.equal(classScope.getBinding("Named").references.length, 1)
 })
 
-// ---------------------------------------------------------------------------
-// object getters and setters
-// ---------------------------------------------------------------------------
-
 test("scope: creates function scopes for object getters and setters", () => {
   const root = scope(parse("const o = { get x () { return v }, set x (val) { w = val } }"))
   const getters = root.children.filter((item) => item.type === "function")
   assert.equal(getters.length, 2)
   assert.deepEqual(names(root.globals).sort(), ["v", "w"])
 })
-
-// ---------------------------------------------------------------------------
-// imports and exports
-// ---------------------------------------------------------------------------
 
 test("scope: binds default, named and namespace imports", () => {
   const root = scope(parse('import foo, { bar as baz } from "x"; import * as ns from "y"'))
@@ -846,10 +765,6 @@ test("scope: treats an undeclared exported name as a reference", () => {
   const root = scope(parse("export { missing }"))
   assert.deepEqual(names(root.globals), ["missing"])
 })
-
-// ---------------------------------------------------------------------------
-// edge cases
-// ---------------------------------------------------------------------------
 
 test("scope: treats the operand of typeof as a reference", () => {
   const root = scope(parse("typeof x"))
@@ -920,8 +835,6 @@ test("scope: creates a block scope for a class static block", () => {
 })
 
 test("scope: uses a single binding for a let declared in a loop head", () => {
-  // per-iteration bindings are intentionally not modelled; every occurrence of
-  // the loop variable resolves to one binding, which suits renaming and analysis
   const root = scope(parse("for (let i = 0; i < 3; i++) { arr.push(() => i) }"))
   const loop = root.children[0]
   assert.equal(loop.bindings.filter((binding) => binding.name === "i").length, 1)
@@ -958,4 +871,8 @@ test("scope: ignores a missing statement", () => {
 test("scope: a detached scope holds its own variables", () => {
   const detached = new Scope("block", null, null)
   assert.equal(detached.variableScope, detached)
+})
+
+test("scope: does not list the reference index among its properties", () => {
+  assert.equal(Object.keys(scope(parse("a"))).includes("_references"), false)
 })

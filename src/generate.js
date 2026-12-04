@@ -1,7 +1,5 @@
 const astring = require("astring")
 
-// astring prints a module name by reading `name`, which a string name such as
-// `export { a as "a b" }` does not have, so it is handed over as one.
 function moduleName(node) {
   if (!node || node.type !== "Literal") return node
   const name = node.raw ?? JSON.stringify(node.value)

@@ -41,9 +41,6 @@ module.exports = function rename (tree, from, to, options = {}) {
     throw new Error('Cannot rename: the given scope was analyzed from a different tree')
   }
 
-  // Reusing the caller's analysis keeps the given scope's bindings identical to
-  // the ones we rename; a fresh analyze would build an equivalent but separate
-  // object graph that the caller could not have pointed at.
   const root = given ? option.root : scope(tree)
   const selected = select(root, from, option)
 
@@ -54,8 +51,6 @@ module.exports = function rename (tree, from, to, options = {}) {
     }
   }
 
-  // Every check runs before any mutation so a rejected rename leaves the tree
-  // exactly as it was.
   for (const binding of bindings) {
     verify(binding, to)
   }

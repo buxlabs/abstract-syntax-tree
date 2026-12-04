@@ -1,8 +1,3 @@
-// A conservative check for initializers that can be dropped without changing
-// observable behaviour. Anything that can execute user code (calls, member
-// access through getters, class evaluation, await/yield, spread iteration, and
-// so on) is treated as impure and therefore kept.
-
 const PURE_TYPES = new Set([
   'Literal',
   'BigIntLiteral',

@@ -10,10 +10,6 @@ const run = (source) => {
   return output(tree)
 }
 
-// ---------------------------------------------------------------------------
-// basics
-// ---------------------------------------------------------------------------
-
 test("prune: removes an unused variable declaration", () => {
   assert.equal(run("const used = 1; const unused = 2; used"), "const used = 1; used;")
 })
@@ -54,10 +50,6 @@ test("prune: returns the tree", () => {
   assert.equal(prune(tree), tree)
 })
 
-// ---------------------------------------------------------------------------
-// cascading elimination
-// ---------------------------------------------------------------------------
-
 test("prune: removes a chain of bindings that become unused", () => {
   assert.equal(run("const a = 1; const b = a; const c = b"), "")
 })
@@ -69,10 +61,6 @@ test("prune: removes an unused function and the bindings it referenced", () => {
 test("prune: stops the cascade at an impure initializer", () => {
   assert.equal(run("const a = sideEffect(); const b = a"), "const a = sideEffect();")
 })
-
-// ---------------------------------------------------------------------------
-// side effects are preserved
-// ---------------------------------------------------------------------------
 
 test("prune: keeps an initializer that calls a function", () => {
   assert.equal(run("const x = compute()"), "const x = compute();")
@@ -100,10 +88,6 @@ test("prune: keeps an initializer that awaits", () => {
 test("prune: keeps an assignment initializer", () => {
   assert.equal(run("let a; const b = (a = 1)"), "let a; const b = a = 1;")
 })
-
-// ---------------------------------------------------------------------------
-// pure initializers are removed
-// ---------------------------------------------------------------------------
 
 test("prune: removes a pure arithmetic initializer", () => {
   assert.equal(run("const x = 1 + 2 * 3"), "")
@@ -153,10 +137,6 @@ test("prune: keeps a unary expression with an impure argument", () => {
   assert.equal(run("const x = !f()"), "const x = !f();")
 })
 
-// ---------------------------------------------------------------------------
-// things that must not be pruned
-// ---------------------------------------------------------------------------
-
 test("prune: keeps a write only binding", () => {
   assert.equal(run("let x; x = 1"), "let x; x = 1;")
 })
@@ -193,10 +173,6 @@ test("prune: keeps an unused import", () => {
   assert.equal(run('import foo from "x"'), 'import foo from "x";')
 })
 
-// ---------------------------------------------------------------------------
-// exported declarations are kept
-// ---------------------------------------------------------------------------
-
 test("prune: keeps an exported variable", () => {
   assert.equal(run("export const answer = 42"), "export const answer = 42;")
 })
@@ -212,10 +188,6 @@ test("prune: keeps a default exported function", () => {
 test("prune: keeps a binding referenced by an export specifier", () => {
   assert.equal(run("const a = 1; const dead = 2; export { a }"), "const a = 1; export {a};")
 })
-
-// ---------------------------------------------------------------------------
-// structural safety
-// ---------------------------------------------------------------------------
 
 test("prune: does not remove a declaration from an unbraced if", () => {
   assert.equal(run("if (x) var y = 1"), "if (x) var y = 1;")
@@ -240,10 +212,6 @@ test("prune: removes dead code inside a switch case", () => {
 test("prune: handles an empty program", () => {
   assert.equal(run(""), "")
 })
-
-// ---------------------------------------------------------------------------
-// scopes
-// ---------------------------------------------------------------------------
 
 test("prune: keeps an outer binding used only by an inner scope", () => {
   assert.equal(
@@ -272,4 +240,16 @@ test("prune: removes an unused binding inside a static block", () => {
     run("class A { static { const b = 1; c() } } new A()"),
     "class A { static { c(); } } new A();"
   )
+})
+
+test("prune: keeps a class that runs code when evaluated", () => {
+  assert.equal(run("const a = class { static { work() } }"), "const a = class { static { work(); } };")
+})
+
+test("prune: keeps a yielding initializer", () => {
+  assert.equal(run("function* f() { const a = yield 1 } f()"), "function* f() { const a = yield 1; } f();")
+})
+
+test("prune: keeps an object that spreads another", () => {
+  assert.equal(run("const a = { ...b }"), "const a = { ...b };")
 })
