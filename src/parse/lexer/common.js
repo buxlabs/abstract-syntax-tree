@@ -8,15 +8,12 @@ const LexerState = {
 }
 
 const NumberKind = {}
-NumberKind.ImplicitOctal = 1 << 0
-NumberKind.Binary = 1 << 1
-NumberKind.Octal = 1 << 2
-NumberKind.Hex = 1 << 3
-NumberKind.Decimal = 1 << 4
-NumberKind.NonOctalDecimal = 1 << 5
-NumberKind.Float = 1 << 6
-NumberKind.ValidBigIntKind = 1 << 7
-NumberKind.DecimalNumberKind = NumberKind.Decimal | NumberKind.NonOctalDecimal
+NumberKind.Binary = 1 << 0
+NumberKind.Octal = 1 << 1
+NumberKind.Hex = 1 << 2
+NumberKind.Decimal = 1 << 3
+NumberKind.Float = 1 << 4
+NumberKind.ValidBigIntKind = 1 << 5
 
 function advanceChar (parser) {
   parser.column++

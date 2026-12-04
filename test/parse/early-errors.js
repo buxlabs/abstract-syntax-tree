@@ -8,6 +8,8 @@ const invalid = {
   "deleting a private member of an optional chain": "class A { #a; b() { delete this?.#a } }",
   "deleting a private member deeper in an optional chain": "class A { #a; b() { delete this?.c.#a } }",
   "constructing super": "class A extends B { constructor() { new super() } }",
+  "reading an undeclared private field after a string": "class A { b() { \"c\" && this.#a } }",
+  "reading an undeclared private field after import.meta": "class A { b() { import.meta && this.#a } }",
   "calling super in a static method named constructor": "class A extends B { static constructor() { super() } }",
   "a default in an object that is a member target of for of": "for ({ a = 0 }.x of b);",
   "a default in an object that is a member target of for in": "for ({ a = 0 }.x in b);",
@@ -100,6 +102,16 @@ const valid = {
   "yield before an arrow": "function* f() { b(yield, (a) => 1) }",
   "await before an arrow": "x(await b, (a) => 1)",
   "an arrow between two yields": "function* f() { yield; (a) => a; yield }",
+  "a private field read after a string that starts a method": "class A { #a; b() { \"c\" && this.#a } }",
+  "a private field declared after a method that starts with a string": "class A { b() { \"c\" && this.#a } #a }",
+  "a private field in a call on a string that starts a method": "class A { #a; b() { \"c\".d(this.#a) } }",
+  "a private field assigned after a string and a comma": "class A { #a; b() { \"c\", this.#a = 1 } }",
+  "a private field after a string that starts an arrow body": "class A { #a; b() { return () => { \"c\" + this.#a } } }",
+  "a private name tested after a string that starts a method": "class A { #a; b() { \"c\" && #a in this } }",
+  "a private field after a second directive": "class A { #a; b() { \"c\"; \"d\" ? this.#a : 0 } }",
+  "a private field after import.meta that starts a statement": "class A { #a; b() { import.meta.url && this.#a } }",
+  "a private field after import.meta and a comma": "class A { #a; b() { import.meta, this.#a } }",
+  "a private field in a deferred import that starts a statement": "class A { #a; b() { import.defer(this.#a) } }",
 }
 
 for (const [label, source] of Object.entries(valid)) {

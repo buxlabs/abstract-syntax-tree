@@ -1,15 +1,13 @@
 const { Chars } = require('../chars')
-const { Context, Flags } = require('../constants')
 const { Errors, ParseError } = require('../errors')
 const { Token } = require('../token')
 const { CharFlags, CharTypes, isIdentifierStart } = require('./charClassifier')
 const { advanceChar, NumberKind, toHex } = require('./common')
 
-function scanNumber (parser, context, kind) {
+function scanNumber (parser, kind) {
   let char = parser.currentChar
   let value = 0
   let digit = 9
-  let atStart = kind & NumberKind.Float ? 0 : 1
   let digits = 0
   let allowSeparator = 0
 
@@ -80,61 +78,45 @@ function scanNumber (parser, context, kind) {
         if (digits === 0 || !allowSeparator) {
           parser.report(digits === 0 ? Errors.Unexpected : Errors.TrailingNumericSeparator)
         }
-      } else if (CharTypes[char] & CharFlags.Octal) {
-        if (context & Context.Strict) parser.report(Errors.StrictOctalEscape)
-        kind = NumberKind.ImplicitOctal
-        while (CharTypes[char] & CharFlags.Decimal) {
-          if (CharTypes[char] & CharFlags.ImplicitOctalDigits) {
-            kind = NumberKind.NonOctalDecimal
-            atStart = 0
-            break
-          }
-          value = value * 8 + (char - Chars.Zero)
-          char = advanceChar(parser)
-        }
-      } else if (CharTypes[char] & CharFlags.ImplicitOctalDigits) {
-        if (context & Context.Strict) parser.report(Errors.StrictOctalEscape)
-        parser.flags |= Flags.Octal
-        kind = NumberKind.NonOctalDecimal
+      } else if (CharTypes[char] & (CharFlags.Octal | CharFlags.ImplicitOctalDigits)) {
+        parser.report(Errors.StrictOctalEscape)
       } else if (char === Chars.Underscore) {
         parser.report(Errors.Unexpected)
       }
     }
 
-    if (kind & NumberKind.DecimalNumberKind) {
-      if (atStart) {
-        while (digit >= 0 && CharTypes[char] & (CharFlags.Decimal | CharFlags.Underscore)) {
+    if (kind & NumberKind.Decimal) {
+      while (digit >= 0 && CharTypes[char] & (CharFlags.Decimal | CharFlags.Underscore)) {
+        if (char === Chars.Underscore) {
+          char = advanceChar(parser)
           if (char === Chars.Underscore) {
-            char = advanceChar(parser)
-            if (char === Chars.Underscore || kind & NumberKind.NonOctalDecimal) {
-              throw new ParseError(
-                parser.currentLocation,
-                { index: parser.index + 1, line: parser.line, column: parser.column },
-                Errors.ContinuousNumericSeparator
-              )
-            }
-            allowSeparator = 1
-            continue
+            throw new ParseError(
+              parser.currentLocation,
+              { index: parser.index + 1, line: parser.line, column: parser.column },
+              Errors.ContinuousNumericSeparator
+            )
           }
-          allowSeparator = 0
-          value = 10 * value + (char - Chars.Zero)
-          char = advanceChar(parser);
-          --digit
+          allowSeparator = 1
+          continue
         }
+        allowSeparator = 0
+        value = 10 * value + (char - Chars.Zero)
+        char = advanceChar(parser);
+        --digit
+      }
 
-        if (allowSeparator) {
-          throw new ParseError(
-            parser.currentLocation,
-            { index: parser.index + 1, line: parser.line, column: parser.column },
-            Errors.TrailingNumericSeparator
-          )
-        }
+      if (allowSeparator) {
+        throw new ParseError(
+          parser.currentLocation,
+          { index: parser.index + 1, line: parser.line, column: parser.column },
+          Errors.TrailingNumericSeparator
+        )
+      }
 
-        if (digit >= 0 && !isIdentifierStart(char) && char !== Chars.Period) {
-          parser.tokenValue = value
-          if (parser.options.raw) parser.tokenRaw = parser.source.slice(parser.tokenIndex, parser.index)
-          return Token.NumericLiteral
-        }
+      if (digit >= 0 && !isIdentifierStart(char) && char !== Chars.Period) {
+        parser.tokenValue = value
+        if (parser.options.raw) parser.tokenRaw = parser.source.slice(parser.tokenIndex, parser.index)
+        return Token.NumericLiteral
       }
 
       value += scanDecimalDigitsOrSeparator(parser, char)
@@ -182,12 +164,7 @@ function scanNumber (parser, context, kind) {
     return Token.BigIntLiteral
   }
 
-  parser.tokenValue =
-    kind & (NumberKind.ImplicitOctal | NumberKind.Binary | NumberKind.Hex | NumberKind.Octal)
-      ? value
-      : kind & NumberKind.NonOctalDecimal
-        ? parseFloat(parser.source.substring(parser.tokenIndex, parser.index))
-        : +value
+  parser.tokenValue = kind & (NumberKind.Binary | NumberKind.Hex | NumberKind.Octal) ? value : +value
 
   if (parser.options.raw) parser.tokenRaw = parser.source.slice(parser.tokenIndex, parser.index)
 

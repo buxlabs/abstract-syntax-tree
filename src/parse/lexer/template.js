@@ -1,11 +1,10 @@
 const { Chars } = require('../chars')
-const { Context } = require('../constants')
 const { Errors } = require('../errors')
 const { Token } = require('../token')
 const { advanceChar } = require('./common')
 const { Escape, handleStringError, parseEscape } = require('./string')
 
-function scanTemplate (parser, context) {
+function scanTemplate (parser) {
   const { index: start } = parser
   let token = Token.TemplateSpan
   let ret = ''
@@ -26,7 +25,7 @@ function scanTemplate (parser, context) {
         ret += String.fromCodePoint(char)
       } else {
         const { index, line, column } = parser
-        const code = parseEscape(parser, context | Context.Strict, char, 1)
+        const code = parseEscape(parser, char)
         if (code >= 0) {
           ret += String.fromCodePoint(code)
         } else if (code !== Escape.Empty) {
@@ -104,11 +103,11 @@ function scanBadTemplate (parser, ch, onCarriageReturn) {
   return ch
 }
 
-function scanTemplateTail (parser, context) {
+function scanTemplateTail (parser) {
   if (parser.index >= parser.end) parser.report(Errors.Unexpected)
   parser.index--
   parser.column--
-  return scanTemplate(parser, context)
+  return scanTemplate(parser)
 }
 
 module.exports = {

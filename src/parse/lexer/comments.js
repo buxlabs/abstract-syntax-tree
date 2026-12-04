@@ -1,5 +1,4 @@
 const { Chars } = require('../chars')
-const { Context } = require('../constants')
 const { Errors } = require('../errors')
 const { CharFlags, CharTypes } = require('./charClassifier')
 const { advanceChar, consumeLineFeed, LexerState, scanNewLine } = require('./common')
@@ -7,12 +6,10 @@ const { advanceChar, consumeLineFeed, LexerState, scanNewLine } = require('./com
 const CommentType = {
   Single: 0,
   Multi: 1,
-  HTMLOpen: 2,
-  HTMLClose: 3,
-  HashBang: 4
+  HashBang: 2
 }
 
-const CommentTypes = ['SingleLine', 'MultiLine', 'HTMLOpen', 'HTMLClose', 'HashbangComment']
+const CommentTypes = ['SingleLine', 'MultiLine', 'HashbangComment']
 
 function skipHashBang (parser) {
   const { source } = parser
@@ -21,11 +18,6 @@ function skipHashBang (parser) {
     advanceChar(parser)
     skipSingleLineComment(parser, source, LexerState.None, CommentType.HashBang, parser.tokenStart)
   }
-}
-
-function skipSingleHTMLComment (parser, source, state, context, type, start) {
-  if (context & Context.Module) parser.report(Errors.Unexpected)
-  return skipSingleLineComment(parser, source, state, type, start)
 }
 
 function skipSingleLineComment (parser, source, state, type, start) {
@@ -134,7 +126,6 @@ function skipMultiLineComment (parser, source, state) {
 module.exports = {
   CommentType,
   skipHashBang,
-  skipSingleHTMLComment,
   skipSingleLineComment,
   skipMultiLineComment
 }

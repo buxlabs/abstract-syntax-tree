@@ -1,4 +1,4 @@
-const { BindingKind, Context, Origin } = require('./constants')
+const { BindingKind, Origin } = require('./constants')
 const { Errors, ParseError } = require('./errors')
 
 const ScopeKind = {
@@ -29,19 +29,18 @@ class Scope {
     return new Scope(this.parser, type, this)
   }
 
-  addVarOrBlock (context, name, kind, tokenStart, tokenEnd, origin) {
+  addVarOrBlock (name, kind, tokenStart, tokenEnd, origin) {
     if (kind & BindingKind.Variable) {
-      this.addVarName(context, name, kind, tokenStart, tokenEnd)
+      this.addVarName(name, kind, tokenStart, tokenEnd)
     } else {
-      this.addBlockName(context, name, kind, tokenStart, tokenEnd, origin)
+      this.addBlockName(name, kind, tokenStart, tokenEnd)
     }
     if (origin & Origin.Export) {
       this.parser.declareUnboundVariable(name)
     }
   }
 
-  addVarName (context, name, kind, tokenStart, tokenEnd) {
-    const { parser } = this
+  addVarName (name, kind, tokenStart, tokenEnd) {
     let currentScope = this
 
     while (currentScope && (currentScope.type & ScopeKind.FunctionRoot) === 0) {
@@ -49,15 +48,7 @@ class Scope {
       const value = variableBindings.get(name)
 
       if (value && value & BindingKind.LexicalBinding) {
-        if (
-          parser.options.webcompat &&
-          (context & Context.Strict) === 0 &&
-          ((kind & BindingKind.FunctionStatement && value & BindingKind.LexicalOrFunction) ||
-            (value & BindingKind.FunctionStatement && kind & BindingKind.LexicalOrFunction))
-        ) {
-        } else {
-          throw new ParseError(tokenStart, tokenEnd, Errors.DuplicateBinding, name)
-        }
+        throw new ParseError(tokenStart, tokenEnd, Errors.DuplicateBinding, name)
       }
       if (currentScope === this) {
         if (value && value & BindingKind.ArgumentList && kind & BindingKind.ArgumentList) {
@@ -78,20 +69,12 @@ class Scope {
     return this.variableBindings.has(name)
   }
 
-  addBlockName (context, name, kind, tokenStart, tokenEnd, origin = Origin.None) {
-    const { parser } = this
+  addBlockName (name, kind, tokenStart, tokenEnd) {
     const value = this.variableBindings.get(name)
 
     if (value && (value & BindingKind.Empty) === 0) {
       if (kind & BindingKind.ArgumentList) {
         this.recordScopeError(Errors.DuplicateBinding, tokenStart, tokenEnd, name)
-      } else if (
-        parser.options.webcompat &&
-        (context & Context.Strict) === 0 &&
-        origin & Origin.BlockStatement &&
-        value === BindingKind.FunctionLexical &&
-        kind === BindingKind.FunctionLexical
-      ) {
       } else {
         throw new ParseError(tokenStart, tokenEnd, Errors.DuplicateBinding, name)
       }
@@ -138,9 +121,9 @@ class Scope {
   }
 }
 
-function createArrowHeadParsingScope (parser, context, value, tokenStart, tokenEnd) {
+function createArrowHeadParsingScope (parser, value, tokenStart, tokenEnd) {
   const scope = parser.createScope().createChildScope(ScopeKind.ArrowParams)
-  scope.addBlockName(context, value, BindingKind.ArgumentList, tokenStart, tokenEnd)
+  scope.addBlockName(value, BindingKind.ArgumentList, tokenStart, tokenEnd)
   return scope
 }
 

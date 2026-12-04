@@ -1,5 +1,4 @@
 const { Chars } = require('../chars')
-const { Context, Flags } = require('../constants')
 const { Errors } = require('../errors')
 const { Token } = require('../token')
 const { CharFlags, CharTypes } = require('./charClassifier')
@@ -12,7 +11,7 @@ const Escape = {
   OutOfRange: -5
 }
 
-function scanString (parser, context, quote) {
+function scanString (parser, quote) {
   const { index: start } = parser
 
   let ret = ''
@@ -34,7 +33,7 @@ function scanString (parser, context, quote) {
       if (parser.index >= parser.end) parser.report(Errors.UnterminatedString)
 
       if (char < 0x7f || char === Chars.LineSeparator || char === Chars.ParagraphSeparator) {
-        const code = parseEscape(parser, context, char)
+        const code = parseEscape(parser, char)
         if (code >= 0) ret += String.fromCodePoint(code)
         else handleStringError(parser, code, 0)
       } else {
@@ -54,7 +53,7 @@ function scanString (parser, context, quote) {
   parser.report(Errors.UnterminatedString)
 }
 
-function parseEscape (parser, context, first, isTemplate = 0) {
+function parseEscape (parser, first) {
   switch (first) {
     case Chars.LowerB:
       return Chars.Backspace
@@ -90,70 +89,24 @@ function parseEscape (parser, context, first, isTemplate = 0) {
     case Chars.One:
     case Chars.Two:
     case Chars.Three: {
-      let code = first - Chars.Zero
-      let index = parser.index + 1
-      let column = parser.column + 1
+      const index = parser.index + 1
 
       if (index < parser.end) {
         const next = parser.source.charCodeAt(index)
 
-        if ((CharTypes[next] & CharFlags.Octal) === 0) {
-          if (code !== 0 || CharTypes[next] & CharFlags.ImplicitOctalDigits) {
-            if (context & Context.Strict || isTemplate) return Escape.StrictOctal
-            parser.flags |= Flags.Octal
-          }
-        } else if (context & Context.Strict || isTemplate) {
+        if (first !== Chars.Zero || CharTypes[next] & (CharFlags.Octal | CharFlags.ImplicitOctalDigits)) {
           return Escape.StrictOctal
-        } else {
-          parser.currentChar = next
-          code = (code << 3) | (next - Chars.Zero)
-          index++
-          column++
-          if (index < parser.end) {
-            const next = parser.source.charCodeAt(index)
-
-            if (CharTypes[next] & CharFlags.Octal) {
-              parser.currentChar = next
-              code = (code << 3) | (next - Chars.Zero)
-              index++
-              column++
-            }
-          }
-          parser.flags |= Flags.Octal
         }
-
-        parser.index = index - 1
-        parser.column = column - 1
       }
 
-      return code
+      return first - Chars.Zero
     }
 
     case Chars.Four:
     case Chars.Five:
     case Chars.Six:
-    case Chars.Seven: {
-      if (isTemplate || context & Context.Strict) return Escape.StrictOctal
-
-      let code = first - Chars.Zero
-      const index = parser.index + 1
-      const column = parser.column + 1
-
-      if (index < parser.end) {
-        const next = parser.source.charCodeAt(index)
-
-        if (CharTypes[next] & CharFlags.Octal) {
-          code = (code << 3) | (next - Chars.Zero)
-          parser.currentChar = next
-          parser.index = index
-          parser.column = column
-        }
-      }
-
-      parser.flags |= Flags.Octal
-
-      return code
-    }
+    case Chars.Seven:
+      return Escape.StrictOctal
 
     case Chars.LowerX: {
       const ch1 = advanceChar(parser)
@@ -202,8 +155,8 @@ function parseEscape (parser, context, first, isTemplate = 0) {
 
     case Chars.Eight:
     case Chars.Nine:
-      if (isTemplate || context & Context.Strict) return Escape.EightOrNine
-      parser.flags |= Flags.EightAndNine
+      return Escape.EightOrNine
+
     default:
       return first
   }

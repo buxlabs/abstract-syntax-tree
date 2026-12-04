@@ -1,26 +1,23 @@
 const Context = {
-  None: 0,
-  Strict: 1 << 0,
-  Module: 1 << 1,
-  InSwitch: 1 << 2,
-  InGlobal: 1 << 3,
-  InClass: 1 << 4,
-  AllowRegExp: 1 << 5,
-  TaggedTemplate: 1 << 6,
-  InIteration: 1 << 7,
-  SuperProperty: 1 << 8,
-  SuperCall: 1 << 9,
-  InYieldContext: 1 << 10,
-  InAwaitContext: 1 << 11,
-  InReturnContext: 1 << 12,
-  InArgumentList: 1 << 13,
-  InConstructor: 1 << 14,
-  InMethodOrFunction: 1 << 15,
-  AllowNewTarget: 1 << 16,
-  DisallowIn: 1 << 17,
-  AllowEscapedKeyword: 1 << 18,
-  InStaticBlock: 1 << 19,
-  InJSXTag: 1 << 20
+  InSwitch: 1 << 0,
+  InGlobal: 1 << 1,
+  InClass: 1 << 2,
+  AllowRegExp: 1 << 3,
+  TaggedTemplate: 1 << 4,
+  InIteration: 1 << 5,
+  SuperProperty: 1 << 6,
+  SuperCall: 1 << 7,
+  InYieldContext: 1 << 8,
+  InAwaitContext: 1 << 9,
+  InReturnContext: 1 << 10,
+  InArgumentList: 1 << 11,
+  InConstructor: 1 << 12,
+  InMethodOrFunction: 1 << 13,
+  AllowNewTarget: 1 << 14,
+  DisallowIn: 1 << 15,
+  AllowEscapedKeyword: 1 << 16,
+  InStaticBlock: 1 << 17,
+  InJSXTag: 1 << 18
 }
 
 const PropertyKind = {}
@@ -50,7 +47,6 @@ BindingKind.Let = 1 << 3
 BindingKind.Const = 1 << 4
 BindingKind.Class = 1 << 5
 BindingKind.FunctionLexical = 1 << 6
-BindingKind.FunctionStatement = 1 << 7
 BindingKind.CatchPattern = 1 << 8
 BindingKind.CatchIdentifier = 1 << 9
 BindingKind.Async = 1 << 10
@@ -59,13 +55,11 @@ BindingKind.AsyncFunctionLexical = BindingKind.Async | BindingKind.FunctionLexic
 BindingKind.GeneratorFunctionLexical = BindingKind.Generator | BindingKind.FunctionLexical
 BindingKind.AsyncGeneratorFunctionLexical = BindingKind.Async | BindingKind.Generator | BindingKind.FunctionLexical
 BindingKind.CatchIdentifierOrPattern = BindingKind.CatchIdentifier | BindingKind.CatchPattern
-BindingKind.LexicalOrFunction = BindingKind.Variable | BindingKind.FunctionLexical
-BindingKind.LexicalBinding = BindingKind.Let | BindingKind.Const | BindingKind.FunctionLexical | BindingKind.FunctionStatement | BindingKind.Class
+BindingKind.LexicalBinding = BindingKind.Let | BindingKind.Const | BindingKind.FunctionLexical | BindingKind.Class
 
 const Origin = {
   None: 0,
   Statement: 1 << 0,
-  BlockStatement: 1 << 1,
   TopLevel: 1 << 2,
   Declaration: 1 << 3,
   Arrow: 1 << 4,
@@ -76,8 +70,7 @@ const Origin = {
 const AssignmentTargetKind = {
   None: 0,
   Simple: 1 << 0,
-  Invalid: 1 << 1,
-  WebCompat: 1 << 2
+  Invalid: 1 << 1
 }
 
 const DestructuringKind = {
@@ -97,13 +90,11 @@ const Flags = {
   None: 0,
   NewLine: 1 << 0,
   HasConstructor: 1 << 5,
-  Octal: 1 << 6,
   NonSimpleParameterList: 1 << 7,
   HasStrictReserved: 1 << 8,
   StrictEvalArguments: 1 << 9,
   DisallowCall: 1 << 10,
   HasOptionalChaining: 1 << 11,
-  EightAndNine: 1 << 12,
   DisallowInvoke: 1 << 13,
   DisallowContinuation: 1 << 14
 }

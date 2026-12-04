@@ -3,7 +3,7 @@ const { Context, Flags } = require('../constants')
 const { Errors } = require('../errors')
 const { Token } = require('../token')
 const { isIDStart } = require('../unicode')
-const { CommentType, skipMultiLineComment, skipSingleHTMLComment, skipSingleLineComment } = require('./comments')
+const { CommentType, skipMultiLineComment, skipSingleLineComment } = require('./comments')
 const { advanceChar, consumeLineFeed, consumePossibleSurrogatePair, isExoticECMAScriptWhitespace, LexerState, NumberKind, scanNewLine } = require('./common')
 const { scanIdentifier, scanIdentifierSlowCase, scanPrivateIdentifier, scanUnicodeIdentifier } = require('./identifier')
 const { scanNumber } = require('./numeric')
@@ -188,13 +188,13 @@ function scanSingleToken (parser, context, state) {
           return scanIdentifier(parser, context, 1)
 
         case Token.NumericLiteral:
-          return scanNumber(parser, context, NumberKind.Decimal | NumberKind.ValidBigIntKind)
+          return scanNumber(parser, NumberKind.Decimal | NumberKind.ValidBigIntKind)
 
         case Token.StringLiteral:
-          return scanString(parser, context, char)
+          return scanString(parser, char)
 
         case Token.Template:
-          return scanTemplate(parser, context)
+          return scanTemplate(parser)
 
         case Token.EscapeStart:
           return scanUnicodeIdentifier(parser, context)
@@ -228,22 +228,6 @@ function scanSingleToken (parser, context, state) {
             } else if (ch === Chars.EqualSign) {
               advanceChar(parser)
               return Token.LessThanOrEqual
-            }
-            if (ch === Chars.Exclamation) {
-              const index = parser.index + 1
-              if (
-                parser.options.webcompat &&
-                !(context & Context.Module) &&
-                index + 1 < parser.end &&
-                source.charCodeAt(index) === Chars.Hyphen &&
-                source.charCodeAt(index + 1) == Chars.Hyphen
-              ) {
-                parser.column += 3
-                parser.currentChar = source.charCodeAt((parser.index += 3))
-                state = skipSingleHTMLComment(parser, source, state, context, CommentType.HTMLOpen, parser.tokenStart)
-                continue
-              }
-              return Token.LessThan
             }
           }
           return Token.LessThan
@@ -341,10 +325,7 @@ function scanSingleToken (parser, context, state) {
                 isStartOfLine ||
                 (parser.getToken() === Token.EOF && parser.line > 1))
             ) {
-              if (!parser.options.webcompat) parser.report(Errors.HtmlCommentInWebCompat)
-              advanceChar(parser)
-              state = skipSingleHTMLComment(parser, source, state, context, CommentType.HTMLClose, parser.tokenStart)
-              continue
+              parser.report(Errors.HtmlComment)
             }
 
             return Token.Decrement
@@ -387,7 +368,7 @@ function scanSingleToken (parser, context, state) {
         case Token.Period: {
           const next = advanceChar(parser)
           if (next >= Chars.Zero && next <= Chars.Nine)
-            return scanNumber(parser, context, NumberKind.Float | NumberKind.Decimal)
+            return scanNumber(parser, NumberKind.Float | NumberKind.Decimal)
           if (next === Chars.Period) {
             const index = parser.index + 1
             if (index < parser.end && source.charCodeAt(index) === Chars.Period) {

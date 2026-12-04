@@ -11,34 +11,14 @@ function normalizeRanges (ranges) {
 }
 
 function normalizeOptions (rawOptions) {
-  let { features, next, ranges, module, sourceType, globalReturn, ...restOptions } = {
+  const { features = Features.None, next, ranges, ...restOptions } = rawOptions
+
+  return {
     validateRegex: true,
-    features: Features.None,
-    ...rawOptions
-  }
-
-  if (next) {
-    features |= nextFeatures
-  }
-
-  ranges = normalizeRanges(ranges)
-
-  if (module && !sourceType) {
-    sourceType = 'module'
-  }
-
-  if (globalReturn && (!sourceType || sourceType === 'script')) {
-    sourceType = 'commonjs'
-  }
-
-  const options = {
     ...restOptions,
-    ranges,
-    features,
-    sourceType
+    ranges: normalizeRanges(ranges),
+    features: next ? features | nextFeatures : features
   }
-
-  return options
 }
 
 module.exports = {

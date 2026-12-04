@@ -33,10 +33,10 @@ test("parse: rejects </ with jsx", () => {
   })
 })
 
-test("parse: rejects --> with webcompat", () => {
-  assert.throws(() => parse("-->", { webcompat: true }), {
+test("parse: rejects -->", () => {
+  assert.throws(() => parse("-->"), {
     name: "SyntaxError",
-    message: "[1:0-1:3]: Unexpected token",
+    message: "[1:0-1:2]: HTML comments are not allowed in a module",
   })
 })
 

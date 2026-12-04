@@ -1,4 +1,4 @@
-const { Context, BindingKind, DestructuringKind, Flags } = require('./constants')
+const { Context, BindingKind, Flags } = require('./constants')
 const { Errors } = require('./errors')
 const { nextToken } = require('./lexer/scan')
 const { KeywordDescTable, Token } = require('./token')
@@ -83,15 +83,13 @@ function reinterpretToPattern (parser, node) {
   }
 }
 
-function validateBindingIdentifier (parser, context, kind, t, skipEvalArgCheck) {
-  if (context & Context.Strict) {
-    if ((t & Token.FutureReserved) === Token.FutureReserved) {
-      parser.report(Errors.UnexpectedStrictReserved)
-    }
+function validateBindingIdentifier (parser, kind, t, skipEvalArgCheck) {
+  if ((t & Token.FutureReserved) === Token.FutureReserved) {
+    parser.report(Errors.UnexpectedStrictReserved)
+  }
 
-    if (!skipEvalArgCheck && (t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-      parser.report(Errors.StrictEvalArguments)
-    }
+  if (!skipEvalArgCheck && (t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
+    parser.report(Errors.StrictEvalArguments)
   }
 
   if ((t & Token.Reserved) === Token.Reserved || t === Token.EscapedReserved) {
@@ -102,55 +100,47 @@ function validateBindingIdentifier (parser, context, kind, t, skipEvalArgCheck) 
     parser.report(Errors.InvalidLetConstBinding)
   }
 
-  if (context & (Context.InAwaitContext | Context.Module) && t === Token.AwaitKeyword) {
+  if (t === Token.AwaitKeyword) {
     parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
   }
 
-  if (context & (Context.InYieldContext | Context.Strict) && t === Token.YieldKeyword) {
+  if (t === Token.YieldKeyword) {
     parser.report(Errors.DisallowedInContext, 'yield')
   }
 }
 
-function validateFunctionName (parser, context, t) {
-  if (context & Context.Strict) {
-    if ((t & Token.FutureReserved) === Token.FutureReserved) {
-      parser.report(Errors.UnexpectedStrictReserved)
-    }
+function validateFunctionName (parser, t) {
+  if ((t & Token.FutureReserved) === Token.FutureReserved) {
+    parser.report(Errors.UnexpectedStrictReserved)
+  }
 
-    if ((t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-      parser.report(Errors.StrictEvalArguments)
-    }
+  if ((t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
+    parser.report(Errors.StrictEvalArguments)
+  }
 
-    if (t === Token.EscapedFutureReserved) {
-      parser.report(Errors.InvalidEscapedKeyword)
-    }
+  if (t === Token.EscapedFutureReserved) {
+    parser.report(Errors.InvalidEscapedKeyword)
+  }
 
-    if (t === Token.EscapedReserved) {
-      parser.report(Errors.InvalidEscapedKeyword)
-    }
+  if (t === Token.EscapedReserved) {
+    parser.report(Errors.InvalidEscapedKeyword)
   }
 
   if ((t & Token.Reserved) === Token.Reserved) {
     parser.report(Errors.KeywordNotId)
   }
 
-  if (context & (Context.InAwaitContext | Context.Module) && (t & ~Token.IsEscaped) === Token.AwaitKeyword) {
+  if ((t & ~Token.IsEscaped) === Token.AwaitKeyword) {
     parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
   }
 
-  if (context & (Context.InYieldContext | Context.Strict) && (t & ~Token.IsEscaped) === Token.YieldKeyword) {
+  if ((t & ~Token.IsEscaped) === Token.YieldKeyword) {
     parser.report(Errors.DisallowedInContext, 'yield')
   }
 }
 
 function isStrictReservedWord (parser, context, t) {
-  if ((t & Token.Type) === (Token.AwaitKeyword & Token.Type)) {
-    if (context & (Context.InAwaitContext | Context.Module)) parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
-    if ((parser.destructible & DestructuringKind.Await) === 0) {
-      parser.firstAwaitLocation ??= { start: parser.tokenStart, end: parser.currentLocation }
-    }
-    parser.destructible |= DestructuringKind.Await
-  }
+  if ((t & Token.Type) === (Token.AwaitKeyword & Token.Type)) parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
 
   if (t === Token.YieldKeyword && context & Context.InYieldContext) parser.report(Errors.DisallowedInContext, 'yield')
 
@@ -205,24 +195,15 @@ function isEqualTagName (elementName) {
 }
 
 function isValidIdentifier (context, t) {
-  if (context & (Context.Strict | Context.InYieldContext)) {
-    if (context & Context.Module && t === Token.AwaitKeyword) return false
-    if (context & Context.InYieldContext && t === Token.YieldKeyword) return false
-    if (context & Context.Strict) return (t & Token.Contextual) === Token.Contextual
-  }
-
-  return (t & Token.Contextual) === Token.Contextual || (t & Token.FutureReserved) === Token.FutureReserved
+  if (t === Token.AwaitKeyword) return false
+  if (context & Context.InYieldContext && t === Token.YieldKeyword) return false
+  return (t & Token.Contextual) === Token.Contextual
 }
 
 function classifyIdentifier (parser, context, t) {
-  if ((t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-    if (context & Context.Strict) parser.report(Errors.StrictEvalArguments)
-    parser.flags |= Flags.StrictEvalArguments
-  }
+  if ((t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) parser.report(Errors.StrictEvalArguments)
 
-  if (context & Context.Strict && (t & Token.Type) === (Token.LetKeyword & Token.Type)) {
-    parser.report(Errors.InvalidStrictLet)
-  }
+  if ((t & Token.Type) === (Token.LetKeyword & Token.Type)) parser.report(Errors.InvalidStrictLet)
 
   if (!isValidIdentifier(context, t)) parser.report(Errors.Unexpected)
 }

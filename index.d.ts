@@ -10,7 +10,6 @@ interface Program extends Node {
 }
 
 interface ParseOptions {
-  module?: boolean
   loc?: boolean
   ranges?: boolean
   jsx?: boolean
@@ -18,9 +17,6 @@ interface ParseOptions {
   onToken?: ((token: any) => void) | any[]
   next?: boolean
   directives?: boolean
-  globalReturn?: boolean
-  impliedStrict?: boolean
-  webcompat?: boolean
   preserveParens?: boolean
   lexical?: boolean
   raw?: boolean

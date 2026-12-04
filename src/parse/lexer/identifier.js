@@ -64,54 +64,16 @@ function scanIdentifierSlowCase (parser, context, hasEscape, isValidAsKeyword) {
     if (token === void 0) return Token.Identifier | (hasEscape ? Token.IsEscaped : 0)
     if (!hasEscape) return token
 
-    if (token === Token.AwaitKeyword) {
-      if ((context & (Context.Module | Context.InAwaitContext)) === 0) {
-        return token | Token.IsEscaped
-      }
+    if (token === Token.AwaitKeyword) return Token.EscapedReserved
+    if (token === Token.StaticKeyword || (token & Token.FutureReserved) === Token.FutureReserved) {
+      return Token.EscapedFutureReserved
+    }
+    if ((token & Token.Reserved) === Token.Reserved) {
+      if (context & Context.AllowEscapedKeyword && (context & Context.InGlobal) === 0) return token | Token.IsEscaped
       return Token.EscapedReserved
     }
-
-    if (context & Context.Strict) {
-      if (token === Token.StaticKeyword) {
-        return Token.EscapedFutureReserved
-      }
-      if ((token & Token.FutureReserved) === Token.FutureReserved) {
-        return Token.EscapedFutureReserved
-      }
-      if ((token & Token.Reserved) === Token.Reserved) {
-        if (context & Context.AllowEscapedKeyword && (context & Context.InGlobal) === 0) {
-          return token | Token.IsEscaped
-        } else {
-          return Token.EscapedReserved
-        }
-      }
-      if ((token & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-        return token | Token.IsEscaped
-      }
-      return Token.AnyIdentifier | Token.IsEscaped
-    }
-    if (
-      context & Context.AllowEscapedKeyword &&
-      (context & Context.InGlobal) === 0 &&
-      (token & Token.Reserved) === Token.Reserved
-    ) {
-      return token | Token.IsEscaped
-    }
-    if (token === Token.YieldKeyword) {
-      return context & Context.AllowEscapedKeyword
-        ? Token.AnyIdentifier | Token.IsEscaped
-        : context & Context.InYieldContext
-          ? Token.EscapedReserved
-          : token | Token.IsEscaped
-    }
-
-    if (token === Token.AsyncKeyword) {
-      return Token.AnyIdentifier | Token.IsEscaped
-    }
-    if ((token & Token.FutureReserved) === Token.FutureReserved) {
-      return token | Token.Contextual | Token.IsEscaped
-    }
-    return Token.EscapedReserved
+    if ((token & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) return token | Token.IsEscaped
+    return Token.AnyIdentifier | Token.IsEscaped
   }
   return Token.Identifier | (hasEscape ? Token.IsEscaped : 0)
 }
