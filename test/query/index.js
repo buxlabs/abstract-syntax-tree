@@ -241,3 +241,23 @@ test("query: returns the subject at the end of a chain next to a sibling", () =>
   assert.deepStrictEqual(returned("Program > !ReturnStatement + ReturnStatement"), [])
   assert.deepStrictEqual(found("Program > !VariableDeclaration + FunctionDeclaration"), ["VariableDeclaration"])
 })
+
+const hostile = {
+  "spaces": " ".repeat(100000) + "!",
+  "spaces before an operator": "[a " + " ".repeat(100000) + "x",
+  "spaces after an operator": "[a=" + " ".repeat(100000),
+  "unfinished types": "[a=" + "type(!".repeat(20000),
+  "unfinished regular expressions": "[a=/" + "[/]".repeat(40000),
+  "unfinished regular expression classes": "[a=/[" + "/[".repeat(50000),
+  "unfinished double quotes": "[a=\"" + "\\\"!".repeat(40000),
+  "unfinished single quotes": "[a='" + "\\'&".repeat(40000),
+  "digits": "[a>" + "0".repeat(100000),
+}
+
+for (const [label, selector] of Object.entries(hostile)) {
+  test(`query: rejects a long selector made of ${label} quickly`, () => {
+    const start = performance.now()
+    assert.throws(() => query(tree, selector), SyntaxError)
+    assert.ok(performance.now() - start < 1000)
+  })
+}

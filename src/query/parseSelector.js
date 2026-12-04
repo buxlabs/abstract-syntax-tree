@@ -1,32 +1,32 @@
 const NAME = '[^ [\\],():#!=><~+.]+'
 
 const PATTERNS = {
-  spaces: / */y,
-  comma: /,/y,
-  symbol: /[>~+]/y,
-  subject: /!/y,
-  wildcard: /\*/y,
-  identifier: new RegExp(`#?(${NAME})`, 'y'),
-  path: new RegExp(`${NAME}(?:\\.${NAME})*`, 'y'),
-  word: new RegExp(NAME, 'y'),
-  attributeStart: /\[ */y,
-  attributeEnd: / *\]/y,
-  equality: / *(!?=) */y,
-  comparison: / *([><!]?=|[><]) */y,
-  type: /type\( *([^ )]+) *\)/y,
-  regexp: /\/((?:\[(?:[^\]\\]|\\[^])*\]|\\[^]|[^/\\[])+)\/([imsu]*)/y,
-  string: /"((?:[^\\"]|\\[^])*)"|'((?:[^\\']|\\[^])*)'/y,
-  number: /(?:[0-9]*\.)?[0-9]+/y,
-  field: /\./y,
-  not: /:not\( */y,
-  matches: /:(?:matches|is)\( */y,
-  has: /:has\( */y,
-  firstChild: /:first-child/y,
-  lastChild: /:last-child/y,
-  nthChild: /:nth-child\( *([0-9]+) *\)/y,
-  nthLastChild: /:nth-last-child\( *([0-9]+) *\)/y,
-  closing: / *\)/y,
-  className: new RegExp(`:(${NAME})`, 'y')
+  spaces: /^ */,
+  comma: /^,/,
+  symbol: /^[>~+]/,
+  subject: /^!/,
+  wildcard: /^\*/,
+  identifier: new RegExp(`^#?(${NAME})`),
+  path: new RegExp(`^${NAME}(?:\\.${NAME})*`),
+  word: new RegExp(`^${NAME}`),
+  attributeStart: /^\[ */,
+  attributeEnd: /^ *\]/,
+  equality: /^ *(!?=) */,
+  comparison: /^ *([><!]?=|[><]) */,
+  type: /^type\( *([^ )]+) *\)/,
+  regexp: /^\/((?:\[(?:[^\]\\]|\\[^])*\]|\\[^]|[^/\\[])+)\/([imsu]*)/,
+  string: /^(?:"((?:[^\\"]|\\[^])*)"|'((?:[^\\']|\\[^])*)')/,
+  number: /^(?:[0-9]*\.)?[0-9]+/,
+  field: /^\./,
+  not: /^:not\( */,
+  matches: /^:(?:matches|is)\( */,
+  has: /^:has\( */,
+  firstChild: /^:first-child/,
+  lastChild: /^:last-child/,
+  nthChild: /^:nth-child\( *([0-9]+) *\)/,
+  nthLastChild: /^:nth-last-child\( *([0-9]+) *\)/,
+  closing: /^ *\)/,
+  className: new RegExp(`^:(${NAME})`)
 }
 
 const COMBINATORS = { '>': 'child', '~': 'sibling', '+': 'adjacent' }
@@ -43,9 +43,8 @@ module.exports = function parseSelector (input) {
   let position = 0
 
   function take (pattern) {
-    pattern.lastIndex = position
-    const match = pattern.exec(input)
-    if (match) position = pattern.lastIndex
+    const match = pattern.exec(input.slice(position))
+    if (match) position += match[0].length
     return match
   }
 
