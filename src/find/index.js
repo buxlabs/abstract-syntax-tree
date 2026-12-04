@@ -1,7 +1,7 @@
 const walk = require('../walk')
 const equal = require('../equal')
 const TYPES = require('../../types.json')
-const esquery = require('esquery')
+const query = require('../query')
 
 function isTypeSelector (selector) {
   return TYPES.includes(selector)
@@ -28,7 +28,7 @@ function findByWildcard (tree) {
 }
 
 function findByQuery (tree, selector) {
-  return esquery(tree, selector)
+  return query(tree, selector)
 }
 
 function findByComparison (tree, selector) {

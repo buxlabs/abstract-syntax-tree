@@ -650,4 +650,5 @@ function replace(root, visitor) {
 module.exports = {
   traverse,
   replace,
+  VisitorKeys,
 }
