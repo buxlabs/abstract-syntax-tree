@@ -1,4 +1,4 @@
-const { isRegExp } = require("pure-conditions")
+const isRegExp = require("../utils/isRegExp")
 
 function isPrimitive(param) {
   return (
