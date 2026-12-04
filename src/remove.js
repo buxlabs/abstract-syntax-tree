@@ -25,8 +25,8 @@ function removeByCallback(tree, callback, options) {
         return this.remove()
       }
     },
-    leave(current, parent) {
-      if (isNodeEmpty(current, parent)) {
+    leave(current) {
+      if (isNodeEmpty(current)) {
         return this.remove()
       }
     },

@@ -168,5 +168,5 @@ module.exports = function template(source, options) {
   if (typeof source === "string") {
     return transform(source, options).body
   }
-  return toAST(source, options)
+  return toAST(source)
 }
