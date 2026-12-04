@@ -32,6 +32,8 @@ interface GenerateOptions {
   startingIndentLevel?: number
   comments?: boolean
   generator?: any
+  expressionsPrecedence?: Record<string, number>
+  output?: any
   sourceMap?: any
 }
 

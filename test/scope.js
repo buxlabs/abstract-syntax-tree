@@ -876,3 +876,28 @@ test("scope: a detached scope holds its own variables", () => {
 test("scope: does not list the reference index among its properties", () => {
   assert.equal(Object.keys(scope(parse("a"))).includes("_references"), false)
 })
+
+const modern = (source) => parse(source, { next: true })
+const referenced = (source, name) => scope(modern(source)).getBinding(name).references.length
+
+test("scope: reads the names used by class decorators", () => {
+  assert.equal(referenced("const a = 1; @a class B {}", "a"), 1)
+  assert.equal(referenced("const a = 1; x = @a(a) class {}", "a"), 2)
+})
+
+test("scope: reads the names used by member decorators", () => {
+  assert.equal(referenced("const a = 1; class B { @a c() {} @a d; @a accessor e }", "a"), 3)
+})
+
+test("scope: resolves a member decorator inside the class", () => {
+  const root = scope(modern("x = class A { @A b() {} }"))
+  assert.deepEqual(names(root.globals), ["x"])
+})
+
+test("scope: does not take the name of an accessor field for a reference", () => {
+  assert.deepEqual(names(scope(modern("class A { accessor b; static accessor c = d }")).globals), ["d"])
+})
+
+test("scope: reads the computed name of an accessor field", () => {
+  assert.deepEqual(names(scope(modern("class A { accessor [b] }")).globals), ["b"])
+})

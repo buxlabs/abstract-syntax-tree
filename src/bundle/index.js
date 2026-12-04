@@ -4,6 +4,7 @@ const prune = require('../prune')
 const program = require('../program')
 const unshorthand = require('../rename/unshorthand')
 const prepare = require('./exports')
+const attributes = require('./attributes')
 const { declare, connect } = require('./link')
 const { sanitize, names } = require('./deconflict')
 const { resolve, text, keys, forwarded, undecidable } = require('./exports')
@@ -35,13 +36,12 @@ function declaration (source, entries) {
 function requested (module, modules, seen = new Set()) {
   if (seen.has(module.id)) return []
   seen.add(module.id)
-  return module.dependencies.flatMap((dependency) => {
-    if (dependency.external) return [dependency.specifier]
-    return dependency.id ? requested(modules.get(dependency.id), modules, seen) : []
-  })
+  return module.dependencies.flatMap((dependency) =>
+    dependency.id ? requested(modules.get(dependency.id), modules, seen) : [dependency.specifier]
+  )
 }
 
-function declarations (source, entries) {
+function plainDeclarations (source, entries) {
   const namespaces = entries.filter((entry) => entry.specifier.type === 'ImportNamespaceSpecifier')
   const others = entries.filter((entry) => !namespaces.includes(entry))
   const mixed = namespaces.length > 0 &&
@@ -50,7 +50,21 @@ function declarations (source, entries) {
   return [declaration(source, namespaces), declaration(source, others)]
 }
 
-function imports (prologue, sources, forwards) {
+function declarations (source, entries, eager) {
+  const plain = entries.filter((entry) => !entry.phase)
+  const phased = entries
+    .filter((entry) => entry.phase)
+    .map((entry) => ({ ...declaration(source, [entry]), phase: entry.phase }))
+  if (plain.length === 0 && !eager.has(source)) return phased
+  return [...plainDeclarations(source, plain), ...phased]
+}
+
+function eagerSources (modules) {
+  const dependencies = modules.flatMap((module) => module.dependencies)
+  return new Set(dependencies.filter(({ node }) => !node.phase).map(({ specifier }) => specifier))
+}
+
+function imports (prologue, sources, forwards, eager) {
   const grouped = new Map(sources.map((source) => [source, []]))
   for (const entry of prologue) {
     if (!grouped.has(entry.source)) grouped.set(entry.source, [])
@@ -59,7 +73,7 @@ function imports (prologue, sources, forwards) {
   const result = []
   for (const [source, entries] of [...grouped].reverse()) {
     if (result.length === 0 && entries.length === 0 && forwards.has(source)) continue
-    result.unshift(...declarations(source, entries))
+    result.unshift(...declarations(source, entries, eager))
   }
   return result
 }
@@ -112,6 +126,8 @@ module.exports = function bundle (tree, options = {}) {
   }
 
   const modules = result.order.map((id) => result.modules.get(id))
+  const requests = attributes.collect(modules)
+  const eager = eagerSources(modules)
 
   for (const module of modules) {
     prepare(module, `${sanitize(module.id)}_default`)
@@ -140,7 +156,10 @@ module.exports = function bundle (tree, options = {}) {
   const forwards = exports(entry, lookup, sources)
   const loaded = new Set(forwards.map((node) => node.source && node.source.value))
 
-  const body = [...imports(prologue, sources, loaded)]
+  const head = imports(prologue, sources, loaded, eager)
+  attributes.attach([...head, ...forwards], requests)
+
+  const body = [...head]
   for (const module of modules) body.push(...module.tree.body)
   body.push(...forwards)
 

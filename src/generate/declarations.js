@@ -1,0 +1,136 @@
+const { isLooser } = require('./precedence')
+const {
+  writeNode,
+  writeList,
+  writeSequence,
+  writeWrapped,
+  writeInitializer,
+  writeKey
+} = require('./write')
+
+function VariableDeclarator (node, state) {
+  writeNode(state, node.id)
+  writeInitializer(state, node.init)
+}
+
+function writeDeclarations (state, node) {
+  state.write(`${node.kind} `)
+  writeList(state, node.declarations, (state, declaration) => VariableDeclarator(declaration, state))
+}
+
+function VariableDeclaration (node, state) {
+  writeDeclarations(state, node)
+  state.write(';')
+}
+
+function writeParametersAndBody (state, node) {
+  writeSequence(state, node.params)
+  state.write(' ')
+  writeNode(state, node.body)
+}
+
+function FunctionDeclaration (node, state) {
+  const prefix = node.async ? 'async ' : ''
+  const keyword = node.generator ? 'function* ' : 'function '
+  state.write(prefix + keyword + (node.id ? node.id.name : ''), node)
+  writeParametersAndBody(state, node)
+}
+
+function isPath (node) {
+  if (node.type === 'Identifier') return true
+  return node.type === 'MemberExpression' && !node.computed && !node.optional && isPath(node.object)
+}
+
+function isBareDecorator (expression) {
+  if (expression.type !== 'CallExpression') return isPath(expression)
+  return !expression.optional && isPath(expression.callee)
+}
+
+function Decorator (node, state) {
+  state.write('@')
+  writeWrapped(state, node.expression, !isBareDecorator(node.expression))
+}
+
+function writeDecorators (state, node) {
+  for (const decorator of node.decorators ?? []) {
+    writeNode(state, decorator)
+    state.write(' ')
+  }
+}
+
+function ClassDeclaration (node, state) {
+  writeDecorators(state, node)
+  const name = node.id ? `${node.id.name} ` : ''
+  state.write(`class ${name}`, node)
+  const { superClass } = node
+  if (superClass) {
+    state.write('extends ')
+    const isWrapped = superClass.type !== 'ClassExpression' && isLooser(state, superClass, 'ClassExpression')
+    writeWrapped(state, superClass, isWrapped)
+    state.write(' ')
+  }
+  state.generator.ClassBody(node.body, state)
+}
+
+function isAccessor (node) {
+  return node.kind === 'get' || node.kind === 'set'
+}
+
+function writeModifiers (state, node) {
+  writeDecorators(state, node)
+  if (node.static) state.write('static ')
+}
+
+function MethodDefinition (node, state) {
+  writeModifiers(state, node)
+  if (isAccessor(node)) state.write(`${node.kind} `)
+  if (node.value.async) state.write('async ')
+  if (node.value.generator) state.write('*')
+  writeKey(state, node)
+  writeParametersAndBody(state, node.value)
+}
+
+function Property (node, state) {
+  if (node.method || node.kind !== 'init') {
+    MethodDefinition(node, state)
+    return
+  }
+  if (!node.shorthand) {
+    writeKey(state, node)
+    state.write(': ')
+  }
+  writeNode(state, node.value)
+}
+
+function writeField (state, node) {
+  writeKey(state, node)
+  writeInitializer(state, node.value)
+}
+
+function PropertyDefinition (node, state) {
+  writeModifiers(state, node)
+  writeField(state, node)
+  if (node.value != null || !node.key.type.startsWith('F')) state.write(';')
+}
+
+function AccessorProperty (node, state) {
+  writeModifiers(state, node)
+  state.write('accessor ')
+  writeField(state, node)
+  state.write(';')
+}
+
+module.exports = {
+  VariableDeclaration,
+  VariableDeclarator,
+  FunctionDeclaration,
+  FunctionExpression: FunctionDeclaration,
+  ClassDeclaration,
+  ClassExpression: ClassDeclaration,
+  Decorator,
+  MethodDefinition,
+  Property,
+  PropertyDefinition,
+  AccessorProperty,
+  writeDeclarations
+}

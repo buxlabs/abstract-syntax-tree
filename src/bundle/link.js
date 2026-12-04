@@ -73,9 +73,9 @@ function redirect (module, binding, to, context) {
   module.finals.set(binding.name, to)
 }
 
-function external (source, specifier, name, context) {
+function external (source, specifier, name, context, phase = null) {
   const { used, all, externals, prologue } = context
-  const key = imported(specifier)
+  const key = JSON.stringify([phase, imported(specifier)])
   let registry = externals.get(source)
   if (!registry) {
     registry = new Map()
@@ -85,7 +85,7 @@ function external (source, specifier, name, context) {
   if (local === undefined) {
     local = allocate(name, used, all)
     registry.set(key, local)
-    prologue.push({ source, specifier, local })
+    prologue.push({ source, specifier, local, phase })
   }
   return local
 }
@@ -136,8 +136,8 @@ function connect (module, context) {
   for (const item of module.links) {
     const dependency = module.dependencies.find((entry) => entry.specifier === item.source)
 
-    if (dependency.external) {
-      const local = external(item.source, item.specifier, item.binding.name, context)
+    if (!dependency.id) {
+      const local = external(item.source, item.specifier, item.binding.name, context, item.node.phase)
       redirect(module, item.binding, local, context)
       continue
     }

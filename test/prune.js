@@ -253,3 +253,10 @@ test("prune: keeps a yielding initializer", () => {
 test("prune: keeps an object that spreads another", () => {
   assert.equal(run("const a = { ...b }"), "const a = { ...b };")
 })
+
+test("prune: keeps the declarations that only decorators and import options use", () => {
+  const source = "const a = 1; const b = 2; const c = 3; @a class D { @b e() {} } import(\"f\", c); export { D }"
+  const tree = parse(source, { next: true })
+  prune(tree)
+  assert.equal(tree.body.filter((node) => node.type === "VariableDeclaration").length, 3)
+})

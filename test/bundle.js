@@ -1144,3 +1144,149 @@ test("bundle: moves the statements of a given tree into the result", () => {
   const result = bundle('import { value } from "./a.js"; console.log(value)', { modules: { "./a.js": dependency } })
   assert.strictEqual(result.body[0], statement)
 })
+
+const modern = (modules) => Object.fromEntries(
+  Object.entries(modules).map(([id, source]) => [id, parse(source, { next: true })])
+)
+const json = ' with { type: "json" }'
+
+for (const [label, entry, expected] of [
+  ["an import", `import d from "pkg"${json}; d`, `import d from "pkg"${json}; d;`],
+  ["a side effect import", `import "pkg"${json}`, `import "pkg"${json};`],
+  ["a namespace and named imports", `import * as ns from "pkg"${json}; import { a } from "pkg"${json}; ns; a`, `import * as ns from "pkg"${json}; import {a} from "pkg"${json}; ns; a;`],
+  ["a named re-export", `export { a } from "pkg"${json}`, `export {a} from "pkg"${json};`],
+  ["a star re-export", `export * from "pkg"${json}`, `export * from "pkg"${json};`],
+  ["a namespace re-export", `export * as ns from "pkg"${json}`, `import * as ns from "pkg"${json}; export {ns};`],
+]) {
+  test(`bundle: keeps the attributes of ${label} of a package`, () => {
+    assert.equal(run({ entry }), expected)
+  })
+}
+
+for (const [label, source] of [
+  ["a re-export", `export { default as d } from "pkg"${json}`],
+  ["an import that is exported again", `import d from "pkg"${json}; export { d }`],
+]) {
+  test(`bundle: keeps the attributes of ${label} in a dependency`, () => {
+    assert.equal(run({ entry: 'import { d } from "./a.js"; d', "./a.js": source }), `import d from "pkg"${json}; d;`)
+  })
+}
+
+test("bundle: keeps the attributes of a star in a dependency", () => {
+  assert.equal(
+    run({ entry: 'import { d } from "./a.js"; d', "./a.js": `export * from "pkg"${json}` }),
+    `import {d} from "pkg"${json}; d;`
+  )
+})
+
+test("bundle: keeps the attributes of a module that was not found", () => {
+  assert.equal(
+    run({ entry: 'import { d } from "./a.js"; d', "./a.js": `export { default as d } from "./nope.json"${json}` }, { missing: "collect" }),
+    `import d from "./nope.json"${json}; d;`
+  )
+})
+
+test("bundle: drops the attributes of a module it includes", () => {
+  assert.equal(
+    run({ entry: `import d from "./a.json"${json}; d`, "./a.json": "export default 1" }),
+    "const a_default = 1; a_default;"
+  )
+})
+
+test("bundle: shares an import between attributes written in a different order", () => {
+  assert.equal(
+    run({
+      entry: 'import "./a.js"; import d from "pkg" with { type: "json", "mode": "a" }; d',
+      "./a.js": 'import d from "pkg" with { mode: "a", type: "json" }; d'
+    }),
+    'import d from "pkg" with { type: "json", "mode": "a" }; d; d;'
+  )
+})
+
+test("bundle: rejects a package imported with different attributes", () => {
+  for (const other of ['import "pkg"', 'import "pkg" with { type: "css" }', 'export * from "pkg"']) {
+    assert.throws(
+      () => run({ entry: `import "./a.js"; import "pkg"${json}`, "./a.js": other }),
+      /"pkg" is imported with different attributes/
+    )
+  }
+})
+
+test("bundle: runs an import of json from a package", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import { d } from "./a.js"; console.log(d.answer)',
+      "./a.js": `export { default as d } from 'data:application/json,{"answer":42}'${json}`
+    }),
+    "42"
+  )
+})
+
+for (const [label, entry] of [
+  ["a deferred import", 'import defer * as x from "pkg"; x.y()'],
+  ["a source import", 'import source w from "pkg"; w()'],
+  ["a deferred import with attributes", `import defer * as x from "pkg"${json}; x.y()`],
+]) {
+  test(`bundle: keeps ${label} of a package`, () => {
+    assert.equal(output(bundle(parse(entry, { next: true }), { modules: {} })), `${entry};`)
+  })
+}
+
+for (const [label, entry, dependency, expected] of [
+  ["a deferred import apart from a plain one", 'import "./a.js"; import * as y from "pkg"; y.b', 'import defer * as x from "pkg"; x.a', 'import * as y from "pkg"; import defer * as x from "pkg"; x.a; y.b;'],
+  ["a source import apart from a default one", 'import "./a.js"; import w from "pkg"; w', 'import source s from "pkg"; s', 'import w from "pkg"; import source s from "pkg"; s; w;'],
+  ["one deferred import for two modules", 'import "./a.js"; import defer * as y from "pkg"; y.b', 'import defer * as x from "pkg"; x.a', 'import defer * as x from "pkg"; x.a; x.b;'],
+  ["a side effect import next to a deferred one", 'import "./a.js"; import "pkg"', 'import defer * as x from "pkg"; x.a', 'import "pkg"; import defer * as x from "pkg"; x.a;'],
+]) {
+  test(`bundle: keeps ${label}`, () => {
+    const { entry: tree, ...modules } = modern({ entry, "./a.js": dependency })
+    assert.equal(output(bundle(tree, { modules })), expected)
+  })
+}
+
+test("bundle: passes a deferred import on to the modules that import it", () => {
+  const { entry, ...modules } = modern({
+    entry: 'import { x } from "./a.js"; x.y',
+    "./a.js": 'import defer * as x from "pkg"; export { x }'
+  })
+  assert.equal(output(bundle(entry, { modules })), 'import defer * as x from "pkg"; x.y;')
+})
+
+const collected = (modules) => run(modules, { missing: "collect" })
+
+for (const [label, entry, expected] of [
+  ["a default import", 'import d from "./nope.js"; d', 'import d from "./nope.js"; d;'],
+  ["a named import", 'import { a as b } from "./nope.js"; b', 'import {a as b} from "./nope.js"; b;'],
+  ["a namespace import", 'import * as ns from "./nope.js"; ns.a()', 'import * as ns from "./nope.js"; ns.a();'],
+  ["a side effect import", 'import "./nope.js"', 'import "./nope.js";'],
+  ["an import that is exported again", 'import d from "./nope.js"; export { d }', 'import d from "./nope.js"; export {d};'],
+  ["a namespace re-export", 'export * as ns from "./nope.js"', 'import * as ns from "./nope.js"; export {ns};'],
+]) {
+  test(`bundle: keeps ${label} of a module that was not found`, () => {
+    assert.equal(collected({ entry }), expected)
+  })
+}
+
+for (const [label, dependency] of [
+  ["a side effect import", 'import "./nope.js"'],
+  ["a star", 'export * from "./nope.js"'],
+  ["a named re-export", 'export { a } from "./nope.js"'],
+]) {
+  test(`bundle: keeps loading a module that was not found behind ${label} in a dependency`, () => {
+    assert.equal(collected({ entry: 'import "./a.js"', "./a.js": dependency }), 'import "./nope.js";')
+  })
+}
+
+test("bundle: loads a module that was not found in the order it is asked for", () => {
+  assert.equal(
+    collected({ entry: 'import "first"; import "./nope.js"; import "second"' }),
+    'import "first"; import "./nope.js"; import "second";'
+  )
+})
+
+test("bundle: shares one import of a module that was not found", () => {
+  assert.equal(
+    collected({ entry: 'import "./a.js"; import { b } from "./nope.js"; b', "./a.js": 'import { b as c } from "./nope.js"; c' }),
+    'import {b as c} from "./nope.js"; c; c;'
+  )
+})

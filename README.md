@@ -63,7 +63,7 @@ Has the following representation:
 }
 ```
 
-The goal of this library is to consolidate common abstract syntax tree operations in one place. It uses a variety of libraries under the hood based on their performance and flexibility, e.g. [meriyah](https://github.com/meriyah/meriyah) for parsing and [astring](https://github.com/davidbonnet/astring) for source code generation.
+The goal of this library is to consolidate common abstract syntax tree operations in one place. It uses [meriyah](https://github.com/meriyah/meriyah) under the hood for parsing.
 
 The library exposes a set of utility methods that can be useful for analysis or transformation of abstract syntax trees. It supports functional and object-oriented programming style.
 
@@ -120,7 +120,16 @@ console.log(tree) // { type: 'Program', body: [ ... ], loc: {...} }
 
 #### generate
 
-The library uses [astring](https://github.com/davidbonnet/astring) to generate the source code. All [astring generate options](https://github.com/davidbonnet/astring#api) can be passed to the generate method.
+Generate method turns a tree back into source code, including JSX nodes. It accepts the following options:
+
+- `indent` is the string used for one level of indentation, two spaces by default
+- `lineEnd` is the string that ends a line, `"\n"` by default
+- `startingIndentLevel` is the level of indentation to start with, `0` by default
+- `comments` writes the `comments` and `trailingComments` of nodes when set to `true`
+- `sourceMap` is an object whose `addMapping` method is called for every node that has a location
+- `output` is a stream to write the code to, which is then returned instead of a string
+- `generator` is an object with a function for every node type, used instead of the default one
+- `expressionsPrecedence` is an object with the precedence of every expression type
 
 ```js
 const { parse, generate } = require("abstract-syntax-tree")
@@ -583,6 +592,8 @@ console.log(generate(bundle(entry, { modules: {} })))
 // console.log(React);
 ```
 
+With `missing: "collect"`, imports of modules that were not found stay as imports too. Imports that stay keep their `with` attributes and their `defer` or `source` phase. A package has to be imported with the same attributes everywhere, otherwise bundle throws.
+
 The options are the ones [graph](#graph) takes - `entry`, `modules`, `resolve`, `external` and `missing` - plus:
 
 - `treeshake` - whether to remove unused declarations, `true` by default
@@ -594,6 +605,7 @@ Caveats:
 - the module trees are mutated and spliced into the result, so pass trees you can afford to lose, or re-parse
 - modules in, modules out - CommonJS is not converted
 - nothing is read from disk, so `modules` is the whole universe
+- a module that is included loses the attributes and the phase of its imports, so a deferred one is evaluated like any other
 - `import.meta` and dynamic `import()` are passed through untouched, which means a dynamic import is not followed and its specifier is left as written
 - hoisting reorders statements, so a circular dependency that worked as separate modules can become a temporal dead zone error; [graph](#graph) reports `cycles` if you want to check first
 - the entry's exports are stripped with everyone else's and re-emitted at the end, so they keep their public names even when the binding behind them is renamed

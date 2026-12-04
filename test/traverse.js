@@ -121,7 +121,7 @@ test("it keeps a key named constructor", () => {
   assert.deepEqual(visited, ["constructor", "a"])
 })
 
-const { parse, traverse, replace } = AbstractSyntaxTree
+const { parse, generate, traverse, replace } = AbstractSyntaxTree
 const identifier = (name) => ({ type: "Identifier", name })
 
 test("traverse: reports the path, type and parents of the current node", () => {
@@ -525,4 +525,39 @@ test("replace: reaches into jsx attributes, spreads and fragments", () => {
   })
   const names = nodesIn(tree).filter((node) => node.type === "Identifier").map((node) => node.name)
   assert.deepStrictEqual(names, ["y", "y", "y", "y"])
+})
+
+const modern = (source) => parse(source, { next: true })
+
+function namesIn(source) {
+  const names = []
+  traverse(modern(source), {
+    enter(node) {
+      if (node.type === "Identifier") names.push(node.name)
+    },
+  })
+  return names
+}
+
+for (const [label, source, expected] of [
+  ["the options of a dynamic import", "import(a, b)", ["a", "b"]],
+  ["accessor fields", "class A { accessor b = c; static accessor [d] }", ["A", "b", "c", "d"]],
+  ["class decorators", "@a @b(c) class D extends e {}", ["a", "b", "c", "D", "e"]],
+  ["class expression decorators", "x = @a class {}", ["x", "a"]],
+  ["member decorators", "class A { @b c() {} @d e = f; @g accessor h }", ["A", "b", "c", "d", "e", "f", "g", "h"]],
+]) {
+  test(`traverse: visits ${label} in the order of the source`, () => {
+    assert.deepStrictEqual(namesIn(source), expected)
+  })
+}
+
+test("replace: reaches into decorators, accessor fields and import options", () => {
+  const tree = modern("@a class B { @c accessor d = e } import(f, g)")
+  replace(tree, (node) => {
+    if (node.type === "Identifier") return identifier(node.name.toUpperCase())
+  })
+  assert.strictEqual(
+    generate(tree),
+    "@A class B {\n  @C accessor D = E;\n}\nimport(F, G);\n"
+  )
 })

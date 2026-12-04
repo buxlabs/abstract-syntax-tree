@@ -297,3 +297,9 @@ test("rename: changes nothing when only a later binding is rejected", () => {
   assert.throws(() => rename(tree, "a", "b"), /already declared/)
   assert.equal(output(tree), before)
 })
+
+test("rename: renames decorators and leaves the names of accessor fields", () => {
+  const tree = parse("const a = 1; @a class B { @a accessor a = a }", { next: true })
+  rename(tree, "a", "c")
+  assert.equal(output(tree), "const c = 1; @c class B { @c accessor a = c; }")
+})

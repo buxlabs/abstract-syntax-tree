@@ -112,7 +112,18 @@ module.exports = function analyze (tree) {
     return inner
   }
 
+  function visitDecorators (node, scope) {
+    for (const decorator of node.decorators || []) visit(decorator, scope, node)
+  }
+
+  function visitMember (node, scope) {
+    visitDecorators(node, scope)
+    if (node.computed) visit(node.key, scope, node)
+    if (node.value) visit(node.value, scope, node)
+  }
+
   function visitClass (node, scope) {
+    visitDecorators(node, scope)
     if (node.superClass) visit(node.superClass, scope, node)
     const inner = new Scope('class', node, scope)
     if (node.id) inner.declare(node.id.name, 'class', node.id, node)
@@ -196,14 +207,9 @@ module.exports = function analyze (tree) {
       if (node.computed) visit(node.key, scope, node)
       visit(node.value, scope, node)
     },
-    MethodDefinition (node, scope) {
-      if (node.computed) visit(node.key, scope, node)
-      visit(node.value, scope, node)
-    },
-    PropertyDefinition (node, scope) {
-      if (node.computed) visit(node.key, scope, node)
-      if (node.value) visit(node.value, scope, node)
-    },
+    MethodDefinition: visitMember,
+    PropertyDefinition: visitMember,
+    AccessorProperty: visitMember,
     AssignmentExpression (node, scope) {
       if (node.left.type === 'Identifier') {
         reference(node.left, scope, node, { read: node.operator !== '=', write: true })
