@@ -19,16 +19,50 @@ function withSpecifiers(node) {
   return { ...node, specifiers: node.specifiers.map(moduleSpecifier) }
 }
 
+const TEXT_ENTITIES = { "<": "&lt;", ">": "&gt;", "{": "&#123;", "}": "&#125;" }
+
+function escapeAmpersands(text) {
+  return text.replace(/&(?=#?\w+;)/g, "&amp;")
+}
+
+function escapeText(text) {
+  return escapeAmpersands(text).replace(
+    /[<>{}]/g,
+    (character) => TEXT_ENTITIES[character]
+  )
+}
+
+function quoteAttribute(text) {
+  const escaped = escapeAmpersands(text)
+  if (!escaped.includes('"')) return `"${escaped}"`
+  return `'${escaped.replace(/'/g, "&#39;")}'`
+}
+
+function isTextWithoutRaw(node) {
+  return (
+    node.type === "Literal" && typeof node.value === "string" && node.raw == null
+  )
+}
+
+function writeNodes(generator, nodes, state) {
+  for (const node of nodes) {
+    generator[node.type](node, state)
+  }
+}
+
+function writeSpread(generator, argument, state) {
+  state.write("{...")
+  generator[argument.type](argument, state)
+  state.write("}")
+}
+
 const generator = {
   JSXElement(node, state) {
     state.write("<")
     this[node.openingElement.type](node.openingElement, state)
     if (node.closingElement) {
       state.write(">")
-      for (let i = 0; i < node.children.length; i += 1) {
-        const child = node.children[i]
-        this[child.type](child, state)
-      }
+      writeNodes(this, node.children, state)
       state.write("</")
       this[node.closingElement.type](node.closingElement, state)
       state.write(">")
@@ -38,10 +72,7 @@ const generator = {
   },
   JSXOpeningElement(node, state) {
     this[node.name.type](node.name, state)
-    for (let i = 0; i < node.attributes.length; i += 1) {
-      const attribute = node.attributes[i]
-      this[attribute.type](attribute, state)
-    }
+    writeNodes(this, node.attributes, state)
   },
   JSXClosingElement(node, state) {
     this[node.name.type](node.name, state)
@@ -50,7 +81,12 @@ const generator = {
     state.write(node.name)
   },
   JSXText(node, state) {
-    state.write(node.value)
+    state.write(escapeText(node.value))
+  },
+  JSXFragment(node, state) {
+    state.write("<>")
+    writeNodes(this, node.children, state)
+    state.write("</>")
   },
   JSXMemberExpression(node, state) {
     this[node.object.type](node.object, state)
@@ -60,8 +96,20 @@ const generator = {
   JSXAttribute(node, state) {
     state.write(" ")
     this[node.name.type](node.name, state)
+    if (!node.value) return
     state.write("=")
-    this[node.value.type](node.value, state)
+    if (isTextWithoutRaw(node.value)) {
+      state.write(quoteAttribute(node.value.value), node.value)
+    } else {
+      this[node.value.type](node.value, state)
+    }
+  },
+  JSXSpreadAttribute(node, state) {
+    state.write(" ")
+    writeSpread(this, node.argument, state)
+  },
+  JSXSpreadChild(node, state) {
+    writeSpread(this, node.expression, state)
   },
   JSXNamespacedName(node, state) {
     this[node.namespace.type](node.namespace, state)
@@ -73,6 +121,7 @@ const generator = {
     this[node.expression.type](node.expression, state)
     state.write("}")
   },
+  JSXEmptyExpression() {},
   ...astring.GENERATOR,
   ImportDeclaration(node, state) {
     astring.GENERATOR.ImportDeclaration.call(this, withSpecifiers(node), state)

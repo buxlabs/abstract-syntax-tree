@@ -131,7 +131,7 @@ console.log(generate(tree)) // 'const answer = 42;'
 
 #### walk
 
-Walk method is a thin layer over [estraverse](https://github.com/estools/estraverse).
+Walk method calls a function for every node of the tree, including JSX nodes.
 
 ```js
 const { parse, walk } = require("abstract-syntax-tree")
@@ -197,7 +197,7 @@ traverse(tree, {
 
 #### replace
 
-Replace extends [estraverse](https://github.com/estools/estraverse) by handling replacement of give node with multiple nodes. It will also remove given node if `null` is returned.
+Replace swaps a node for the one the callback returns. Return an array to put multiple nodes in place of a node that belongs to a list, such as a statement or an argument. Return `null` to remove a node: it is taken out of its list, or its field is set to `null`.
 
 ```js
 const { parse, replace } = require("abstract-syntax-tree")
@@ -213,7 +213,7 @@ replace(tree, (node) => {
 
 #### remove
 
-Remove uses [estraverse](https://github.com/estools/estraverse) and ensures that no useless nodes are left in the tree. It accepts a string, object or callback as the matching strategy.
+Remove ensures that no useless nodes are left in the tree. It accepts a string, object or callback as the matching strategy.
 
 ```js
 const { parse, remove, generate } = require("abstract-syntax-tree")

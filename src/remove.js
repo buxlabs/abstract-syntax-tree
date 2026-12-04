@@ -1,4 +1,4 @@
-const estraverse = require("./traverse/estraverse")
+const replace = require("./traverse/replace")
 const find = require("./find")
 const equal = require("./equal")
 
@@ -19,7 +19,7 @@ function removeBySelector(tree, selector, options) {
 }
 
 function removeByCallback(tree, callback, options) {
-  estraverse.replace(tree, {
+  replace(tree, {
     enter(current, parent) {
       if (callback(current, parent) === null) {
         return this.remove()
@@ -35,7 +35,7 @@ function removeByCallback(tree, callback, options) {
 
 function removeByNode(tree, compare, options) {
   let count = 0
-  estraverse.replace(tree, {
+  replace(tree, {
     enter(current) {
       if (options.first && count === 1) {
         return this.break()

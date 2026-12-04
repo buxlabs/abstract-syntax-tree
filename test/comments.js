@@ -5,19 +5,16 @@ const path = require("node:path")
 const AbstractSyntaxTree = require("..")
 
 const root = path.join(__dirname, "..")
-const extensionless = path.join("src", "traverse", "estraverse")
 
 function filesIn(directory) {
   return fs
     .readdirSync(path.join(root, directory), { recursive: true })
     .map((name) => path.join(directory, name))
-    .filter((file) => /\.m?js$/.test(file) || file === extensionless)
+    .filter((file) => /\.m?js$/.test(file))
 }
 
-function isAllowed(file, comment) {
-  const isDirective = comment.value.trim().startsWith("node:coverage")
-  const isLicense = file === extensionless && comment.start === 0 && comment.value.includes("Copyright")
-  return isDirective || isLicense
+function isAllowed(comment) {
+  return comment.value.trim().startsWith("node:coverage")
 }
 
 function commentsIn(file) {
@@ -27,11 +24,11 @@ function commentsIn(file) {
     jsx: true,
     loc: true,
     onComment: (type, value, start, end, location) => {
-      comments.push({ value, start, line: location.start.line })
+      comments.push({ value, line: location.start.line })
     },
   })
   return comments
-    .filter((comment) => !isAllowed(file, comment))
+    .filter((comment) => !isAllowed(comment))
     .map((comment) => `${file}:${comment.line}`)
 }
 
@@ -46,7 +43,7 @@ function commentsInDeclarations(file) {
 const files = ["index.js", "fs.js", ...["src", "test", "docs"].flatMap(filesIn)]
 
 test("comments: no javascript file of the library has them", () => {
-  assert.ok(files.includes(extensionless))
+  assert.ok(files.includes(path.join("src", "traverse", "index.js")))
   assert.deepStrictEqual(files.flatMap(commentsIn), [])
 })
 

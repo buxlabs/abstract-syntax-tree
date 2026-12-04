@@ -1,5 +1,5 @@
 const visit = require('./visit')
-const visitorKeys = require('./visitorKeys')
+const visitorKeys = require('../traverse/visitorKeys')
 const endsInSubject = require('./endsInSubject')
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])

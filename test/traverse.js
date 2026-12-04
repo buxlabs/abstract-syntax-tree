@@ -1,7 +1,10 @@
 const test = require("node:test")
 const assert = require("node:assert")
 const AbstractSyntaxTree = require("..")
-const traversal = require("../src/traverse/estraverse")
+const traversal = {
+  traverse: require("../src/traverse"),
+  replace: require("../src/traverse/replace"),
+}
 
 test("it lets you traverse over the tree", () => {
   const source = "var a = 1;"
@@ -313,4 +316,213 @@ test("replace: reaches into a static block", () => {
     if (node.type === "Identifier" && node.name === "a") return identifier("b")
   })
   assert.match(tree.source, /b\(\)/)
+})
+
+const literal = (value) => ({ type: "Literal", value })
+const listOf = (...elements) => ({ type: "ArrayExpression", elements })
+const label = (node) => node.name || node.value || node.type
+
+test("traverse: passes no parent to the root", () => {
+  const parents = []
+  traverse(identifier("a"), {
+    enter(node, parent) {
+      parents.push(parent)
+    },
+    leave(node, parent) {
+      parents.push(parent)
+    },
+  })
+  assert.deepStrictEqual(parents, [null, null])
+})
+
+test("replace: passes the root as its own parent", () => {
+  const tree = identifier("a")
+  const parents = []
+  traversal.replace(tree, {
+    enter(node, parent) {
+      parents.push(parent)
+    },
+    leave(node, parent) {
+      parents.push(parent)
+    },
+  })
+  assert.deepStrictEqual(parents, [tree, tree])
+})
+
+test("traverse: reports the same context while leaving", () => {
+  const seen = []
+  traverse(listOf(listOf(literal("a"))), {
+    leave() {
+      seen.push([this.type(), this.path(), this.parents().length])
+    },
+  })
+  assert.deepStrictEqual(seen, [
+    ["Literal", ["elements", 0, "elements", 0], 2],
+    ["ArrayExpression", ["elements", 0], 1],
+    ["ArrayExpression", null, 0],
+  ])
+})
+
+test("traverse: leaves a skipped node", () => {
+  const left = []
+  traverse(listOf(literal("a")), {
+    enter() {
+      this.skip()
+    },
+    leave(node) {
+      left.push(node.type)
+    },
+  })
+  assert.deepStrictEqual(left, ["ArrayExpression"])
+})
+
+test("traverse: does not remove or replace anything", () => {
+  const tree = listOf(literal("a"))
+  traverse(tree, {
+    enter(node) {
+      if (node.type === "Literal") this.remove()
+      return literal("b")
+    },
+  })
+  assert.deepStrictEqual(tree, listOf(literal("a")))
+})
+
+test("traverse: ignores a tree that is missing", () => {
+  const entered = []
+  traverse(null, { enter: (node) => entered.push(node) })
+  assert.deepStrictEqual(entered, [])
+})
+
+test("traverse: does not visit the items added to a list that is being visited", () => {
+  const tree = listOf(literal("a"))
+  const visited = []
+  traverse(tree, {
+    enter(node) {
+      visited.push(label(node))
+      if (node.type === "Literal") tree.elements.push(literal("b"))
+    },
+  })
+  assert.deepStrictEqual(visited, ["ArrayExpression", "a"])
+})
+
+test("traverse: handles a very deep tree", () => {
+  let tree = literal("a")
+  for (let depth = 0; depth < 20000; depth += 1) tree = listOf(tree)
+  let count = 0
+  const visitor = {
+    enter() {
+      count += 1
+    },
+  }
+  traverse(tree, visitor)
+  traversal.replace(tree, visitor)
+  assert.strictEqual(count, 40002)
+})
+
+for (const moment of ["enter", "leave"]) {
+  test(`replace: removes neighbouring items on ${moment}`, () => {
+    const tree = listOf(...["a", "b", "c", "d"].map(literal))
+    const visited = []
+    traversal.replace(tree, {
+      [moment](node) {
+        if (node.type !== "Literal") return
+        visited.push(node.value)
+        if (node.value === "b" || node.value === "c") this.remove()
+      },
+    })
+    assert.deepStrictEqual(tree, listOf(literal("a"), literal("d")))
+    assert.deepStrictEqual(visited, ["a", "b", "c", "d"])
+  })
+
+  test(`replace: empties a field that does not hold a list on ${moment}`, () => {
+    const tree = { type: "ReturnStatement", argument: literal("a") }
+    traversal.replace(tree, {
+      [moment](node) {
+        if (node.type === "Literal") this.remove()
+      },
+    })
+    assert.deepStrictEqual(tree, { type: "ReturnStatement", argument: null })
+  })
+
+  test(`replace: can remove the root on ${moment}`, () => {
+    const result = traversal.replace(literal("a"), {
+      [moment]() {
+        this.remove()
+      },
+    })
+    assert.strictEqual(result, null)
+  })
+}
+
+test("replace: visits the children of a node that replaced another one", () => {
+  const visited = []
+  const result = traversal.replace(literal("a"), {
+    enter(node) {
+      visited.push(label(node))
+      if (node.value === "a") return listOf(literal("b"))
+    },
+  })
+  assert.deepStrictEqual(result, listOf(literal("b")))
+  assert.deepStrictEqual(visited, ["a", "b"])
+})
+
+test("replace: leaves a hole for a node replaced with nothing", () => {
+  const tree = listOf(literal("a"))
+  const left = []
+  traversal.replace(tree, {
+    enter(node) {
+      if (node.type === "Literal") return null
+    },
+    leave(node) {
+      left.push(node.type)
+    },
+  })
+  assert.deepStrictEqual(tree, listOf(null))
+  assert.deepStrictEqual(left, ["ArrayExpression"])
+})
+
+const markup = [
+  "const view = <div id=\"main\" {...props} ns:attr={flag} icon=<Icon /> hidden>",
+  "  <>{value}{}</>",
+  "  <ns:tag />",
+  "  <menu.item>{...items}</menu.item>",
+  "</div>",
+].join("\n")
+
+function nodesIn(value) {
+  if (!value || typeof value !== "object") return []
+  const own = typeof value.type === "string" ? [value] : []
+  return own.concat(Object.values(value).flatMap(nodesIn))
+}
+
+test("traverse: visits every node of parsed jsx", () => {
+  const tree = parse(markup, { jsx: true })
+  const visited = []
+  traverse(tree, {
+    enter(node) {
+      visited.push(node)
+    },
+  })
+  const expected = nodesIn(tree)
+  assert.strictEqual(visited.length, expected.length)
+  assert.deepStrictEqual(new Set(visited), new Set(expected))
+})
+
+test("traverse: visits jsx in the order of the source", () => {
+  const names = []
+  traverse(parse("<a b={c}>{d}</a>", { jsx: true }), {
+    enter(node) {
+      if (node.type === "JSXIdentifier" || node.type === "Identifier") names.push(node.name)
+    },
+  })
+  assert.deepStrictEqual(names, ["a", "b", "c", "d", "a"])
+})
+
+test("replace: reaches into jsx attributes, spreads and fragments", () => {
+  const tree = parse("<a b={x} {...x}><>{x}{...x}</></a>", { jsx: true })
+  replace(tree, (node) => {
+    if (node.type === "Identifier") return identifier("y")
+  })
+  const names = nodesIn(tree).filter((node) => node.type === "Identifier").map((node) => node.name)
+  assert.deepStrictEqual(names, ["y", "y", "y", "y"])
 })

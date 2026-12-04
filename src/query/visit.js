@@ -1,5 +1,4 @@
-const { traverse } = require('../traverse/estraverse')
-const visitorKeys = require('./visitorKeys')
+const traverse = require('../traverse')
 
 module.exports = function visit (tree, callback) {
   const ancestors = []
@@ -11,7 +10,6 @@ module.exports = function visit (tree, callback) {
     leave () {
       ancestors.shift()
     },
-    keys: visitorKeys,
     fallback: 'iteration'
   })
 }
