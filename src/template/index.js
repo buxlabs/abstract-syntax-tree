@@ -4,7 +4,10 @@ const ArrayExpression = require("../nodes/ArrayExpression")
 const Identifier = require("../nodes/Identifier")
 const Literal = require("../nodes/Literal")
 const UnaryExpression = require("../nodes/UnaryExpression")
-const { builders } = require("ast-types")
+const MemberExpression = require("../nodes/MemberExpression")
+const NewExpression = require("../nodes/NewExpression")
+const ObjectExpression = require("../nodes/ObjectExpression")
+const Property = require("../nodes/Property")
 
 const typedArrays = {
   Uint8Array: true,
@@ -16,6 +19,24 @@ const typedArrays = {
   Int32Array: true,
   Float32Array: true,
   Float64Array: true,
+}
+
+function newInstance(name, values) {
+  return new NewExpression({
+    callee: new Identifier(name),
+    arguments: values,
+  })
+}
+
+function objectProperty(key, value) {
+  return new Property({
+    kind: "init",
+    key: new Literal(key),
+    value,
+    computed: false,
+    method: false,
+    shorthand: false,
+  })
 }
 
 function toAST(obj) {
@@ -62,7 +83,7 @@ function toAST(obj) {
   }
 
   if (Buffer.isBuffer(obj)) {
-    return builders.newExpression(new Identifier("Buffer"), [
+    return newInstance("Buffer", [
       new Literal(obj.toString("base64")),
       new Literal("base64"),
     ])
@@ -76,9 +97,7 @@ function toAST(obj) {
     const type = Object.prototype.toString.call(obj).match(/\[object (.*)\]/)[1]
 
     if (type === "String" || type === "Number" || type === "Boolean") {
-      return builders.newExpression(new Identifier(type), [
-        toAST(obj.valueOf()),
-      ])
+      return newInstance(type, [toAST(obj.valueOf())])
     }
 
     if (type === "ArrayBuffer") {
@@ -93,16 +112,17 @@ function toAST(obj) {
       }
 
       if (allZero) {
-        return builders.newExpression(new Identifier(type), [
-          new Literal(obj.byteLength),
-        ])
+        return newInstance(type, [new Literal(obj.byteLength)])
       }
 
-      return builders.memberExpression(toAST(buf), new Identifier("buffer"))
+      return new MemberExpression({
+        object: toAST(buf),
+        property: new Identifier("buffer"),
+      })
     }
 
     if (typedArrays[type]) {
-      return builders.newExpression(new Identifier(type), [
+      return newInstance(type, [
         new ArrayExpression(Array.prototype.slice.call(obj).map(toAST)),
       ])
     }
@@ -115,13 +135,11 @@ function toAST(obj) {
         d = toAST(NaN)
       }
 
-      return builders.newExpression(new Identifier(type), [d])
+      return newInstance(type, [d])
     }
 
     if (type === "Error") {
-      return builders.newExpression(new Identifier(obj.constructor.name), [
-        toAST(obj.message),
-      ])
+      return newInstance(obj.constructor.name, [toAST(obj.message)])
     }
 
     if (type === "RegExp") {
@@ -135,13 +153,11 @@ function toAST(obj) {
     const properties = []
     for (const key in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        properties.push(
-          builders.property("init", new Literal(key), toAST(obj[key]))
-        )
+        properties.push(objectProperty(key, toAST(obj[key])))
       }
     }
 
-    return builders.objectExpression(properties)
+    return new ObjectExpression({ properties })
   }
 
   throw new Error("Unsupported type to convert to AST")
