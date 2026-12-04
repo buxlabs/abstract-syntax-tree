@@ -165,6 +165,10 @@ test("commonjs: refuses a computed require", () => {
   refuses('const a = require(name)\nmodule.exports = a', /a require call with a computed specifier/)
 })
 
+test("commonjs: refuses a computed require without a declaration", () => {
+  refuses('require(name)\nmodule.exports = 1', /a require call with a computed specifier/)
+})
+
 test("commonjs: refuses a require inside a function", () => {
   refuses('module.exports = function () { return require("./b.js") }', /outside a top level declaration/)
 })
