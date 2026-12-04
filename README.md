@@ -592,7 +592,7 @@ console.log(generate(bundle(entry, { modules: {} })))
 // console.log(React);
 ```
 
-With `missing: "collect"`, imports of modules that were not found stay as imports too. Imports that stay keep their `with` attributes and their `defer` or `source` phase. A package has to be imported with the same attributes everywhere, otherwise bundle throws.
+With `missing: "collect"`, imports of modules that were not found stay as imports too, and a relative path written in another folder is rewritten so that it starts from the entry. Imports that stay keep their `with` attributes and their `defer` or `source` phase. A package has to be imported with the same attributes everywhere, otherwise bundle throws.
 
 The options are the ones [graph](#graph) takes - `entry`, `modules`, `resolve`, `external` and `missing` - plus:
 

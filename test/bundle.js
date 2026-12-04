@@ -1233,10 +1233,10 @@ for (const [label, entry] of [
 }
 
 for (const [label, entry, dependency, expected] of [
-  ["a deferred import apart from a plain one", 'import "./a.js"; import * as y from "pkg"; y.b', 'import defer * as x from "pkg"; x.a', 'import * as y from "pkg"; import defer * as x from "pkg"; x.a; y.b;'],
-  ["a source import apart from a default one", 'import "./a.js"; import w from "pkg"; w', 'import source s from "pkg"; s', 'import w from "pkg"; import source s from "pkg"; s; w;'],
+  ["a deferred import apart from a plain one", 'import "./a.js"; import * as y from "pkg"; y.b', 'import defer * as x from "pkg"; x.a', 'import defer * as x from "pkg"; import * as y from "pkg"; x.a; y.b;'],
+  ["a source import apart from a default one", 'import "./a.js"; import w from "pkg"; w', 'import source s from "pkg"; s', 'import source s from "pkg"; import w from "pkg"; s; w;'],
   ["one deferred import for two modules", 'import "./a.js"; import defer * as y from "pkg"; y.b', 'import defer * as x from "pkg"; x.a', 'import defer * as x from "pkg"; x.a; x.b;'],
-  ["a side effect import next to a deferred one", 'import "./a.js"; import "pkg"', 'import defer * as x from "pkg"; x.a', 'import "pkg"; import defer * as x from "pkg"; x.a;'],
+  ["a side effect import next to a deferred one", 'import "./a.js"; import "pkg"', 'import defer * as x from "pkg"; x.a', 'import defer * as x from "pkg"; import "pkg"; x.a;'],
 ]) {
   test(`bundle: keeps ${label}`, () => {
     const { entry: tree, ...modules } = modern({ entry, "./a.js": dependency })
@@ -1289,4 +1289,101 @@ test("bundle: shares one import of a module that was not found", () => {
     collected({ entry: 'import "./a.js"; import { b } from "./nope.js"; b', "./a.js": 'import { b as c } from "./nope.js"; c' }),
     'import {b as c} from "./nope.js"; c; c;'
   )
+})
+
+for (const [label, entry, expected] of [
+  ["a named import", 'import { b } from "pkg"; import d from "pkg"; b; d', 'import d, {b} from "pkg"; b; d;'],
+  ["a namespace import", 'import * as ns from "pkg"; import d from "pkg"; ns; d', 'import d, * as ns from "pkg"; ns; d;'],
+  ["named and namespace imports", 'import { b } from "pkg"; import * as ns from "pkg"; import d from "pkg"; b; ns; d', 'import * as ns from "pkg"; import d, {b} from "pkg"; b; ns; d;'],
+]) {
+  test(`bundle: puts a default import of a package ahead of ${label}`, () => {
+    assert.equal(run({ entry }), expected)
+  })
+}
+
+test("bundle: runs a default import of a package that a dependency imports by name", () => {
+  assert.equal(
+    evaluate({
+      entry: 'import path from "node:path"; import "./a.js"; console.log(typeof path.join)',
+      "./a.js": 'import { join } from "node:path"; console.log(typeof join)'
+    }),
+    "function\nfunction"
+  )
+})
+
+for (const [label, modules, expected] of [
+  [
+    "keeps files of the same name in different folders apart",
+    { entry: 'import { b } from "./nope.js"; import "./lib/a.js"; b', "./lib/a.js": 'import { b as c } from "./nope.js"; c' },
+    'import {b} from "./nope.js"; import {b as c} from "./lib/nope.js"; c; b;'
+  ],
+  [
+    "shares one file that two folders reach",
+    { entry: 'import { b } from "./lib/nope.js"; import "./lib/a.js"; b', "./lib/a.js": 'import { b as c } from "./nope.js"; c' },
+    'import {b as c} from "./lib/nope.js"; c; c;'
+  ],
+  [
+    "writes the way up from a folder relative to the entry",
+    { entry: 'import "./lib/a.js"', "./lib/a.js": 'import { b } from "../nope.js"; import "../../c.js"; b' },
+    'import {b} from "./nope.js"; import "../c.js"; b;'
+  ],
+  [
+    "writes the re-exports of a folder relative to the entry",
+    { entry: 'export * from "./lib/a.js"', "./lib/a.js": 'export * from "./nope.js"; export { x as y } from "../other.js"' },
+    'export * from "./lib/nope.js"; export {x as y} from "./other.js";'
+  ],
+  [
+    "takes different attributes for different files",
+    { entry: `import "./nope.json"${json}; import "./lib/a.js"`, "./lib/a.js": 'import "./nope.json"' },
+    `import "./nope.json"${json}; import "./lib/nope.json";`
+  ],
+]) {
+  test(`bundle: ${label} when they were not found`, () => {
+    assert.equal(collected(modules), expected)
+  })
+}
+
+for (const [label, entry, importer, specifier, expected] of [
+  ["below the entry", "/p/main.js", "/p/lib/a.js", "./nope.js", "./lib/nope.js"],
+  ["beside the folder of the entry", "/p/src/main.js", "/p/shared/a.js", "./nope.js", "../shared/nope.js"],
+  ["with an absolute id and a relative entry", "main.js", "/p/lib/a.js", "./nope.js", "/p/lib/nope.js"],
+  ["with a relative id and an absolute entry", "/p/main.js", "lib/a.js", "./nope.js", "./nope.js"],
+  ["under an entry above the root of the ids", "../main.js", "lib/a.js", "./nope.js", "./nope.js"],
+  ["named without a path", "/p/main.js", "/p/lib/a.js", "nope", "nope"],
+  ["from a module with no folder", "src/main.js", "a.js", "./nope.js", "../nope.js"],
+]) {
+  test(`bundle: writes the path of a missing module ${label}`, () => {
+    const modules = { [importer]: `import "${specifier}"` }
+    const resolve = (requested) => (requested === "./a.js" ? importer : undefined)
+    assert.equal(
+      output(bundle('import "./a.js"', { entry, modules, resolve, missing: "collect" })),
+      `import "${expected}";`
+    )
+  })
+}
+
+test("bundle: does not load a deferred package for a module of the same name", () => {
+  const { entry, ...modules } = modern({
+    entry: 'import "./a.js"; import defer * as ns from "x"; ns.a',
+    "./a.js": 'import y from "x"; y',
+    "./x.js": "export default 1"
+  })
+  const resolve = (specifier, importer) => {
+    if (specifier !== "x") return specifier
+    return importer === "./a.js" ? "./x.js" : null
+  }
+  assert.equal(output(bundle(entry, { modules, resolve })), 'import defer * as ns from "x"; const x_default = 1; x_default; ns.a;')
+})
+
+test("bundle: loads a package that is deferred first when it is first asked for plainly", () => {
+  const { entry, ...modules } = modern({
+    entry: 'import defer * as x from "pkg"; import "polyfill"; import "./a.js"; x.a',
+    "./a.js": 'import "pkg"'
+  })
+  assert.equal(output(bundle(entry, { modules })), 'import defer * as x from "pkg"; import "polyfill"; import "pkg"; x.a;')
+})
+
+test("bundle: leaves the loading of a forwarded package to its re-export", () => {
+  const { entry } = modern({ entry: 'export * from "pkg"; import defer * as x from "other"; x' })
+  assert.equal(output(bundle(entry, { modules: {} })), 'import defer * as x from "other"; x; export * from "pkg";')
 })

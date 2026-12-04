@@ -31,7 +31,7 @@ function BlockStatement (node, state) {
 
 function StaticBlock (node, state) {
   state.write('static ')
-  BlockStatement(node, state)
+  state.generator.BlockStatement(node, state)
 }
 
 function EmptyStatement (node, state) {

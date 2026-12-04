@@ -55,12 +55,12 @@ function TemplateLiteral (node, state) {
   const { quasis, expressions } = node
   state.write('`')
   expressions.forEach((expression, index) => {
-    TemplateElement(quasis[index], state)
+    state.generator.TemplateElement(quasis[index], state)
     state.write('${')
     writeNode(state, expression)
     state.write('}')
   })
-  TemplateElement(quasis[quasis.length - 1], state)
+  state.generator.TemplateElement(quasis[quasis.length - 1], state)
   state.write('`')
 }
 
@@ -242,7 +242,7 @@ function RegExpLiteral (node, state) {
 
 function Literal (node, state) {
   if (node.raw != null) state.write(node.raw, node)
-  else if (node.regex != null) RegExpLiteral(node, state)
+  else if (node.regex != null) state.generator.RegExpLiteral(node, state)
   else if (node.bigint != null) state.write(`${node.bigint}n`, node)
   else state.write(JSON.stringify(node.value), node)
 }

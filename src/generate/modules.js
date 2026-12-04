@@ -19,7 +19,7 @@ function ImportAttribute (node, state) {
 function writeAttributes (state, attributes) {
   if (!(attributes?.length > 0)) return
   state.write(' with { ')
-  writeList(state, attributes, (state, attribute) => ImportAttribute(attribute, state))
+  writeList(state, attributes, (state, attribute) => state.generator.ImportAttribute(attribute, state))
   state.write(' }')
 }
 

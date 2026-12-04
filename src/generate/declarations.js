@@ -15,7 +15,7 @@ function VariableDeclarator (node, state) {
 
 function writeDeclarations (state, node) {
   state.write(`${node.kind} `)
-  writeList(state, node.declarations, (state, declaration) => VariableDeclarator(declaration, state))
+  writeList(state, node.declarations, (state, declaration) => state.generator.VariableDeclarator(declaration, state))
 }
 
 function VariableDeclaration (node, state) {
@@ -72,6 +72,10 @@ function ClassDeclaration (node, state) {
   state.generator.ClassBody(node.body, state)
 }
 
+function ClassExpression (node, state) {
+  state.generator.ClassDeclaration(node, state)
+}
+
 function isAccessor (node) {
   return node.kind === 'get' || node.kind === 'set'
 }
@@ -92,7 +96,7 @@ function MethodDefinition (node, state) {
 
 function Property (node, state) {
   if (node.method || node.kind !== 'init') {
-    MethodDefinition(node, state)
+    state.generator.MethodDefinition(node, state)
     return
   }
   if (!node.shorthand) {
@@ -126,7 +130,7 @@ module.exports = {
   FunctionDeclaration,
   FunctionExpression: FunctionDeclaration,
   ClassDeclaration,
-  ClassExpression: ClassDeclaration,
+  ClassExpression,
   Decorator,
   MethodDefinition,
   Property,

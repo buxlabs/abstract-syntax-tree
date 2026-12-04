@@ -116,3 +116,20 @@ test("generate: moves to the next line after a line comment", () => {
   generate(tree, { sourceMap, comments: true, lineEnd: "\r\n" })
   assert.deepStrictEqual(mappings, [[2, 0]])
 })
+
+const builtIn = require("../../src/generate/generator")
+
+for (const [type, code, expected] of [
+  ["MethodDefinition", "x = { a() {} }", "x = {\n  <>\n};\n"],
+  ["BlockStatement", "class A { static {} }", "class A {\n  static <>\n}\n"],
+  ["VariableDeclarator", "let a", "let <>;\n"],
+  ["ImportAttribute", "import \"a\" with { type: \"json\" }", "import \"a\" with { <> };\n"],
+  ["TemplateElement", "`a${b}c`", "`<>${b}<>`;\n"],
+  ["RegExpLiteral", "x = /a/", "x = <>;\n"],
+  ["ClassDeclaration", "x = class {}", "x = <>;\n"],
+]) {
+  test(`generate: uses an override of ${type} for the nodes inside others`, () => {
+    const generator = { ...builtIn, [type]: (node, state) => state.write("<>") }
+    assert.strictEqual(generate(parse(code, { module: true }), { generator }), expected)
+  })
+}
