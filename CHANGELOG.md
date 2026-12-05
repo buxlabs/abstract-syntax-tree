@@ -1,5 +1,21 @@
 # abstract-syntax-tree changelog
 
+## 3.0.0
+
+* remove: all dependencies, the parser, generator, traversal, selectors and source maps are now part of the library
+* edit: the parser reports names declared twice and exports of names that are not declared, pass `lexical: false` to turn it off
+* edit: the parser checks the pattern of regular expressions, pass `validateRegex: false` to turn it off
+* edit: the code is always read as a module, the internals of the script mode are gone
+* edit: `walk`, `find`, `replace`, `remove` and `generate` handle JSX nodes
+* edit: `index.d.ts` is shorter and types nodes loosely
+* add: `whitespace` option of `parse` that keeps whitespace and comments as `Whitespace` and `Comment` nodes in the `spacing` of every node, so that `generate` writes the source back character for character
+* add: `Whitespace` and `Comment` node classes
+* add: `quotes` option of `generate` that accepts `single`, `double` or `auto`
+* add: `metrics` method that measures the complexity, depth and cohesion of a tree
+* add: every node type that can be traversed to types.json
+* fix: prototype pollution through visitor keys
+* fix: `generate` separates a keyword from a list item added to a tree that keeps whitespace
+
 ## 2.20.5
 
 * edit: update dependencies

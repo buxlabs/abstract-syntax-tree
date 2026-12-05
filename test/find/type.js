@@ -25,3 +25,9 @@ test("find: by type (ArrowFunctionExpression)", async () => {
   const [node] = find(tree, "ArrowFunctionExpression")
   assert.deepEqual(node.type, "ArrowFunctionExpression")
 })
+
+test("find: knows every node type that can be traversed", () => {
+  const types = require("../../types.json")
+  const visitorKeys = require("../../src/traverse/visitorKeys")
+  assert.deepStrictEqual(Object.keys(visitorKeys).filter((type) => !types.includes(type)), [])
+})
