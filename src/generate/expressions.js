@@ -48,7 +48,9 @@ function AwaitExpression (node, state) {
 }
 
 function TemplateElement (node, state) {
-  state.write(node.value.raw, node)
+  const { raw } = node.value
+  const isAsWritten = node.raw != null && node.raw.replace(/\r\n?/g, '\n') === raw
+  state.write(isAsWritten ? node.raw : raw, node)
 }
 
 function TemplateLiteral (node, state) {
@@ -237,12 +239,23 @@ function MetaProperty (node, state) {
   state.write(`${node.meta.name}.${node.property.name}`, node)
 }
 
+function unescape (raw) {
+  return raw.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (match, long, short) => {
+    return String.fromCodePoint(parseInt(long ?? short, 16))
+  })
+}
+
+function writeName (state, node, name) {
+  const isAsWritten = node.raw != null && unescape(node.raw) === name
+  state.write(isAsWritten ? node.raw : name, node)
+}
+
 function Identifier (node, state) {
-  state.write(node.name, node)
+  writeName(state, node, node.name)
 }
 
 function PrivateIdentifier (node, state) {
-  state.write(`#${node.name}`, node)
+  writeName(state, node, `#${node.name}`)
 }
 
 function RegExpLiteral (node, state) {

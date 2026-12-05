@@ -10,7 +10,9 @@ function scanIdentifier (parser, context, isValidAsKeyword) {
   parser.tokenValue = parser.source.slice(parser.tokenIndex, parser.index)
 
   if (parser.currentChar === Chars.Backslash || parser.currentChar > 0x7e) {
-    return scanIdentifierSlowCase(parser, context, 0, isValidAsKeyword)
+    const end = parser.index
+    const token = scanIdentifierSlowCase(parser, context, 0, isValidAsKeyword)
+    if (parser.index !== end) return token
   }
 
   const length = parser.index - parser.tokenIndex

@@ -253,5 +253,7 @@ function pushToken (tokens, options) {
 }
 
 module.exports = {
-  Parser
+  Parser,
+  pushComment,
+  pushToken
 }

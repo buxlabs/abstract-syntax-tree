@@ -78,6 +78,8 @@ module.exports = {
   WhileStatement: ['test', 'body'],
   WithStatement: ['object', 'body'],
   YieldExpression: ['argument'],
+  Whitespace: [],
+  Comment: [],
 
   JSXAttribute: ['name', 'value'],
   JSXClosingElement: ['name'],

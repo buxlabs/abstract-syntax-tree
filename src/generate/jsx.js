@@ -26,7 +26,26 @@ function writeSpread (state, argument) {
   state.write('}')
 }
 
+function isTextAsWritten (node) {
+  return node.raw != null && (node.raw.includes('&') || node.raw === node.value)
+}
+
+function writeSpacedChild (state, child) {
+  if (child.type === 'JSXText' && isTextAsWritten(child)) state.write(child.raw)
+  else writeNode(state, child)
+}
+
+function writeSpacedElement (state, opening, children, closing) {
+  writeNode(state, opening)
+  for (const child of children) writeSpacedChild(state, child)
+  if (closing) writeNode(state, closing)
+}
+
 function JSXElement (node, state) {
+  if (node.openingElement.spacing !== undefined) {
+    writeSpacedElement(state, node.openingElement, node.children, node.closingElement)
+    return
+  }
   state.write('<')
   writeNode(state, node.openingElement)
   if (!node.closingElement) {
@@ -50,6 +69,10 @@ function JSXClosingElement (node, state) {
 }
 
 function JSXFragment (node, state) {
+  if (node.openingFragment?.spacing !== undefined) {
+    writeSpacedElement(state, node.openingFragment, node.children, node.closingFragment)
+    return
+  }
   state.write('<>')
   writeNodes(state, node.children)
   state.write('</>')

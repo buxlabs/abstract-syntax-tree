@@ -109,6 +109,7 @@ Parse method turns source code, read as a module, into an [estree](https://githu
 - `lexical` reports names declared twice and exports of names that are not declared, `true` by default
 - `raw` keeps the source text of literals when set to `true`
 - `preserveParens` keeps parentheses as `ParenthesizedExpression` nodes when set to `true`
+- `whitespace` keeps whitespace and comments as `Whitespace` and `Comment` nodes in the `spacing` of every node when set to `true`, together with raw text and parentheses, so that `generate` writes the source back character for character
 - `validateRegex` checks the pattern of regular expressions, `true` by default
 - `onComment` and `onToken` are called, or filled if they are arrays, for every comment and token
 - `onInsertedSemicolon` is called with the position of every semicolon that was inserted automatically
@@ -129,6 +130,16 @@ const tree = parse(source, {
 })
 console.log(tree) // { type: 'Program', body: [ ... ], loc: {...} }
 ```
+
+```js
+const { parse, generate } = require("abstract-syntax-tree")
+const source = "function  hello ( /* a */ a ,  b ) { }"
+const tree = parse(source, { whitespace: true })
+console.log(tree.body[0].spacing.beforeId) // [ { type: 'Whitespace', value: '  ' } ]
+console.log(generate(tree) === source) // true
+```
+
+The `spacing` of a node names a section for every gap between its parts, after the part that follows the gap: `beforeId`, `beforeOpen`, `beforeClose`, `beforeBody`. A list such as `params` has one entry for every item, with the section `before` the item and, when a comma follows it, the section `after` it. A section of an optional part, such as `beforeSemicolon`, is there only when the part was written.
 
 #### generate
 

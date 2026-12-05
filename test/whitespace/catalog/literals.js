@@ -1,0 +1,18 @@
+module.exports = {
+  "an identifier": ["a", {}],
+  "an identifier written with an escape": ["\\u0061", {}],
+  "a string in single quotes": ["x = 'a'", { AssignmentExpression: { beforeOperator: 1, beforeRight: 2 } }],
+  "a string in double quotes": ['x = "a"', { AssignmentExpression: { beforeOperator: 1, beforeRight: 2 } }],
+  "a string with escapes": ['x = "\\u0061\\n\\x62"', { AssignmentExpression: { beforeOperator: 1, beforeRight: 2 } }],
+  "a number": ["1", {}],
+  "a hexadecimal number": ["0x1F", {}],
+  "a number with separators": ["1_000", {}],
+  "a number with an exponent": ["1e3", {}],
+  "a number that starts with a dot": [".5", {}],
+  "a big integer": ["1n", {}],
+  "a regular expression": ["/a/g", {}],
+  "a regular expression with a slash in a class": ["/[/]/", {}],
+  "null": ["null", {}],
+  "a boolean": ["true", {}],
+  "this": ["this", {}],
+}

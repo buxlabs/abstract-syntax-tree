@@ -20,6 +20,7 @@ interface ParseOptions {
   preserveParens?: boolean
   lexical?: boolean
   raw?: boolean
+  whitespace?: boolean
   source?: string
   validateRegex?: boolean
   onInsertedSemicolon?: ((position: number) => void)
@@ -248,6 +249,8 @@ declare class AbstractSyntaxTree {
   static SourceLocation: typeof SourceLocationClass
   static Position: typeof PositionClass
   static Identifier: typeof IdentifierClass
+  static Whitespace: typeof WhitespaceClass
+  static Comment: typeof CommentClass
   static Literal: typeof LiteralClass
   static RegExpLiteral: typeof RegExpLiteralClass
   static Program: typeof ProgramClass
@@ -420,6 +423,19 @@ declare class IdentifierClass {
   type: 'Identifier'
   name: string
   constructor(param: string | { name: string; [key: string]: any })
+}
+
+declare class WhitespaceClass {
+  type: 'Whitespace'
+  value: string
+  constructor(param: string | { value: string; [key: string]: any })
+}
+
+declare class CommentClass {
+  type: 'Comment'
+  kind: 'block' | 'line' | 'hashbang'
+  value: string
+  constructor(param: string | { kind: 'block' | 'line' | 'hashbang'; value: string; [key: string]: any })
 }
 
 declare class LiteralClass {

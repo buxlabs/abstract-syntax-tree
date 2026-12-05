@@ -2,6 +2,16 @@ const defaultGenerator = require('./generator')
 const { EXPRESSIONS_PRECEDENCE } = require('./precedence')
 const trackPositions = require('./trackPositions')
 
+function isPartOfWord (character) {
+  return /[$\p{ID_Continue}]/u.test(character)
+}
+
+function wouldJoin (last, first) {
+  if (isPartOfWord(last) && isPartOfWord(first)) return true
+  if ((last === '+' || last === '-') && last === first) return true
+  return last === '/' && (first === '/' || first === '*')
+}
+
 module.exports = function createState (options) {
   const state = {
     output: options.output ?? '',
@@ -15,14 +25,21 @@ module.exports = function createState (options) {
   const append = options.output == null
     ? (code) => { state.output += code }
     : (code) => { state.output.write(code) }
-  if (options.sourceMap == null) {
-    state.write = append
-    return state
-  }
-  const track = trackPositions(state, options.sourceMap)
+  const track = options.sourceMap == null ? null : trackPositions(state, options.sourceMap)
+  const write = track === null
+    ? append
+    : (code, node) => {
+        append(code)
+        track(code, node)
+      }
+  state.tight = false
+  state.last = ''
   state.write = (code, node) => {
-    append(code)
-    track(code, node)
+    if (code.length === 0) return write(code, node)
+    if (state.tight && wouldJoin(state.last, code[0])) write(' ')
+    state.tight = false
+    state.last = code[code.length - 1]
+    write(code, node)
   }
   return state
 }
