@@ -79,7 +79,6 @@ const Errors = {
   DisallowedInContext: 77,
   AwaitOutsideAsync: 78,
   InvalidStrictLet: 79,
-  InvalidLetConstBinding: 80,
   KeywordNotId: 81,
   InvalidImportExportSloppy: 82,
   UnicodeOverflow: 83,
@@ -91,7 +90,6 @@ const Errors = {
   TrailingDecorators: 89,
   GeneratorConstructor: 90,
   AwaitIdentInModuleOrAsyncFunc: 91,
-  YieldIdentInModule: 92,
   HtmlComment: 93,
   StrictInvalidLetInExprPos: 94,
   InvalidInvokedBlockBodyArrow: 95,
@@ -242,7 +240,6 @@ const errorMessages = {
   [Errors.InvalidNewTarget]: 'new.target only allowed within functions or static blocks',
   [Errors.MissingPrivateIdentifier]: "'#' not followed by identifier",
   [Errors.KeywordNotId]: 'Invalid keyword',
-  [Errors.InvalidLetConstBinding]: "'A lexical declaration can't define a 'let' binding",
   [Errors.InvalidStrictLet]: 'Can not use `let` as variable name in strict mode',
   [Errors.DisallowedInContext]: "'%0' may not be used as an identifier in this context",
   [Errors.AwaitOutsideAsync]: 'Await is only valid in async functions',
@@ -256,7 +253,6 @@ const errorMessages = {
   [Errors.TrailingDecorators]: 'Trailing decorator may be followed by method',
   [Errors.GeneratorConstructor]: "Decorators can't be used with a constructor",
   [Errors.AwaitIdentInModuleOrAsyncFunc]: 'Can not use `await` as identifier in module or async func',
-  [Errors.YieldIdentInModule]: 'Can not use `await` as identifier in module',
   [Errors.HtmlComment]: 'HTML comments are not allowed in a module',
   [Errors.StrictInvalidLetInExprPos]: "The identifier 'let' must not be in expression position in strict mode",
   [Errors.InvalidInvokedBlockBodyArrow]: 'Block body arrows can not be immediately invoked without a group',
@@ -340,10 +336,7 @@ class ParseError extends SyntaxError {
   }
 }
 
-const isParseError = (error) => error instanceof ParseError
-
 module.exports = {
   Errors,
-  ParseError,
-  isParseError
+  ParseError
 }

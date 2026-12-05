@@ -95,7 +95,6 @@ function parseStatementListItem (parser, context, scope, privateScope, labels, o
         context,
         scope,
         privateScope,
-        1,
         HoistedFunctionFlags.None,
         0,
         start,
@@ -340,7 +339,7 @@ function parseExpressionStatement (parser, context, expression, start) {
 }
 
 function parseLabelledStatement (parser, context, scope, privateScope, labels, value, expr, token, start, origin) {
-  validateBindingIdentifier(parser, BindingKind.None, token, 1)
+  validateBindingIdentifier(parser, token, 1)
   validateAndDeclareLabel(parser, labels, value)
 
   nextToken(parser, context | Context.AllowRegExp)
@@ -389,7 +388,6 @@ function parseAsyncArrowOrAsyncFunctionDeclaration (parser, context, scope, priv
         context,
         scope,
         privateScope,
-        1,
         HoistedFunctionFlags.None,
         1,
         start,
@@ -419,7 +417,7 @@ function parseAsyncArrowOrAsyncFunctionDeclaration (parser, context, scope, priv
     )
   } else {
     if (parser.getToken() === Token.Arrow) {
-      classifyIdentifier(parser, context, token)
+      classifyIdentifier(parser, token)
       if ((token & Token.FutureReserved) === Token.FutureReserved) {
         parser.flags |= Flags.HasStrictReserved
       }
@@ -429,7 +427,6 @@ function parseAsyncArrowOrAsyncFunctionDeclaration (parser, context, scope, priv
         privateScope,
         parser.tokenValue,
         expr,
-        0,
         1,
         0,
         start
@@ -956,30 +953,24 @@ function parseAwaitUsingDeclarationOrExpressionStatement (parser, context, scope
 
   nextToken(parser, context | Context.AllowRegExp)
 
-  let argument
+  const usingStart = parser.tokenStart
+  const usingIdentifier = parseIdentifier(parser, context)
 
-  if ((parser.flags & Flags.NewLine) === 0 && parser.getToken() === Token.UsingKeyword) {
-    const usingStart = parser.tokenStart
-    const usingIdentifier = parseIdentifier(parser, context)
-
-    if ((parser.flags & Flags.NewLine) === 0 && isResourceBindingStart(parser.getToken())) {
-      return parseLexicalDeclaration(
-        parser,
-        context,
-        scope,
-        privateScope,
-        BindingKind.Const,
-        origin,
-        'await using',
-        start,
-        1
-      )
-    }
-
-    argument = parseMemberOrUpdateExpression(parser, context, privateScope, usingIdentifier, 0, 0, usingStart)
-  } else {
-    argument = parseLeftHandSideExpression(parser, context, privateScope, 0, 0, 1)
+  if ((parser.flags & Flags.NewLine) === 0 && isResourceBindingStart(parser.getToken())) {
+    return parseLexicalDeclaration(
+      parser,
+      context,
+      scope,
+      privateScope,
+      BindingKind.Const,
+      origin,
+      'await using',
+      start,
+      1
+    )
   }
+
+  const argument = parseMemberOrUpdateExpression(parser, context, privateScope, usingIdentifier, 0, 0, usingStart)
 
   if (parser.getToken() === Token.Exponentiation) parser.report(Errors.InvalidExponentiationLHS)
 
@@ -1222,7 +1213,7 @@ function parseForStatement (parser, context, scope, privateScope, labels) {
           init = usingIdentifier
         } else {
           resourceDeclarationKind = 'using'
-          validateBindingIdentifier(parser, BindingKind.Const, ofToken, 0)
+          validateBindingIdentifier(parser, ofToken, 0)
           scope?.addBlockName(ofValue, BindingKind.Const, ofStart, ofEnd, Origin.ForStatement)
 
           let declarationInitializer = null
@@ -1560,7 +1551,7 @@ function parseRestrictedIdentifier (parser, context, scope) {
   if (!isValidIdentifier(context, parser.getToken())) parser.report(Errors.UnexpectedStrictReserved)
   if ((parser.getToken() & Token.IsEvalOrArguments) === Token.IsEvalOrArguments)
     parser.report(Errors.StrictEvalArguments)
-  validateBindingIdentifier(parser, BindingKind.Let, parser.getToken(), 0)
+  validateBindingIdentifier(parser, parser.getToken(), 0)
   scope?.addBlockName(parser.tokenValue, BindingKind.Let, parser.tokenStart, parser.currentLocation)
   return parseIdentifier(parser, context)
 }
@@ -1618,7 +1609,7 @@ function parseImportDeclaration (parser, context, scope) {
           const fromLocal = parseIdentifier(parser, context)
 
           if (parser.getToken() === Token.FromKeyword) {
-            validateBindingIdentifier(parser, BindingKind.Const, fromToken, 0)
+            validateBindingIdentifier(parser, fromToken, 0)
             scope?.addBlockName(fromLocal.name, BindingKind.Let, fromStart, fromEnd)
             phase = 'source'
             specifiers = [
@@ -1783,14 +1774,14 @@ function parseImportSpecifierOrNamedImports (parser, context, scope, specifiers)
       ) {
         parser.report(Errors.InvalidKeywordAsAlias)
       } else {
-        validateBindingIdentifier(parser, BindingKind.Const, parser.getToken(), 0)
+        validateBindingIdentifier(parser, parser.getToken(), 0)
       }
       tokenValue = parser.tokenValue
       tokenStart = parser.tokenStart
       currentLocation = parser.currentLocation
       local = parseIdentifier(parser, context)
     } else if (imported.type === 'Identifier') {
-      validateBindingIdentifier(parser, BindingKind.Const, token, 0)
+      validateBindingIdentifier(parser, token, 0)
       local = parser.cloneIdentifier(imported)
     } else {
       parser.report(Errors.ExpectedToken, KeywordDescTable[Token.AsKeyword & Token.Type])
@@ -1884,7 +1875,6 @@ function parseExportDeclaration (parser, context, scope) {
           context,
           scope,
           undefined,
-          1,
           HoistedFunctionFlags.Hoisted,
           0,
           parser.tokenStart,
@@ -1913,7 +1903,6 @@ function parseExportDeclaration (parser, context, scope) {
             context,
             scope,
             undefined,
-            1,
             HoistedFunctionFlags.Hoisted,
             1,
             tokenStart,
@@ -1929,7 +1918,6 @@ function parseExportDeclaration (parser, context, scope) {
             undefined,
             'async',
             declaration,
-            0,
             1,
             0,
             tokenStart
@@ -2103,7 +2091,6 @@ function parseExportDeclaration (parser, context, scope) {
         context,
         scope,
         undefined,
-        1,
         HoistedFunctionFlags.Export,
         0,
         parser.tokenStart,
@@ -2131,7 +2118,6 @@ function parseExportDeclaration (parser, context, scope) {
           context,
           scope,
           undefined,
-          1,
           HoistedFunctionFlags.Export,
           1,
           tokenStart,
@@ -2416,12 +2402,12 @@ function parseAsyncExpression (parser, context, privateScope, inGroup, isLHS, ca
   }
 
   if (parser.getToken() === Token.Arrow) {
-    classifyIdentifier(parser, context, token)
+    classifyIdentifier(parser, token)
     if (inNew) parser.report(Errors.InvalidAsyncArrow)
     if ((token & Token.FutureReserved) === Token.FutureReserved) {
       parser.flags |= Flags.HasStrictReserved
     }
-    return parseArrowFromIdentifier(parser, context, privateScope, parser.tokenValue, expr, inNew, canAssign, 0, start)
+    return parseArrowFromIdentifier(parser, context, privateScope, parser.tokenValue, expr, canAssign, 0, start)
   }
 
   parser.assignable = AssignmentTargetKind.Simple
@@ -2483,12 +2469,9 @@ function parseAwaitExpressionOrIdentifier (parser, context, privateScope, inNew,
   }
   if (context & Context.InStaticBlock) parser.report(Errors.InvalidAwaitInStaticBlock)
 
-  const isEscaped = (parser.getToken() & Token.IsEscaped) !== 0
-
-  const possibleIdentifierOrArrowFunc = parseIdentifierOrArrow(parser, context, privateScope, isEscaped ? 0 : 1, canAssign)
+  const possibleIdentifierOrArrowFunc = parseIdentifierOrArrow(parser, context, privateScope, 1, canAssign)
 
   const isIdentifier =
-    isEscaped ||
     possibleIdentifierOrArrowFunc.type === 'ArrowFunctionExpression' ||
     ((parser.getToken() & Token.IsExpressionStart) === 0 &&
       (parser.getToken() & Token.FutureReserved) !== Token.FutureReserved)
@@ -2922,7 +2905,6 @@ function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign
   if ((parser.getToken() & Token.IsIdentifier) === Token.IsIdentifier) {
     switch (parser.getToken()) {
       case Token.AwaitKeyword:
-      case Token.AwaitKeyword | Token.IsEscaped:
         return parseAwaitExpressionOrIdentifier(parser, context, privateScope, inNew, inGroup, canAssign, isLHS, start)
       case Token.YieldKeyword:
         return parseYieldExpression(parser, context, privateScope, inGroup, canAssign, start)
@@ -2938,7 +2920,7 @@ function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign
 
     if (parser.getToken() === Token.Arrow) {
       if (!isLHS) parser.report(Errors.Unexpected)
-      classifyIdentifier(parser, context, token)
+      classifyIdentifier(parser, token)
       if ((token & Token.FutureReserved) === Token.FutureReserved) {
         parser.flags |= Flags.HasStrictReserved
       }
@@ -2948,7 +2930,6 @@ function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign
         privateScope,
         tokenValue,
         expr,
-        inNew,
         canAssign,
         0,
         start,
@@ -3029,8 +3010,6 @@ function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign
       return parseTemplate(parser, context, privateScope)
     case Token.NewKeyword:
       return parseNewExpression(parser, context, privateScope, inGroup)
-    case Token.BigIntLiteral:
-      return parseBigIntLiteral(parser, context)
     case Token.PrivateField: {
       if (!allowPrivateId) parser.report(Errors.UnexpectedToken, 'PrivateField')
       const { tokenStart } = parser
@@ -3439,10 +3418,10 @@ function parseThisExpression (parser, context) {
   )
 }
 
-function parseFunctionDeclaration (parser, context, scope, privateScope, allowGen, flags, isAsync, start, origin = Origin.None) {
+function parseFunctionDeclaration (parser, context, scope, privateScope, flags, isAsync, start, origin = Origin.None) {
   nextToken(parser, context | Context.AllowRegExp)
 
-  const isGenerator = allowGen ? optionalBit(parser, context, Token.Multiply) : 0
+  const isGenerator = optionalBit(parser, context, Token.Multiply)
 
   let id = null
   let funcNameToken
@@ -4203,7 +4182,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
           if ((token & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
             destructible |= DestructuringKind.CannotDestruct
           } else {
-            validateBindingIdentifier(parser, kind, token, 0)
+            validateBindingIdentifier(parser, token, 0)
           }
 
           scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
@@ -5301,15 +5280,6 @@ function parseParenthesizedExpression (parser, context, privateScope, canAssign,
 function parseIdentifierOrArrow (parser, context, privateScope, allowRegExp = 0, canAssign = 1) {
   const { tokenValue, tokenStart, currentLocation } = parser
 
-  let isNonSimpleParameterList = 0
-  let hasStrictReserved = 0
-
-  if ((parser.getToken() & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-    isNonSimpleParameterList = 1
-  } else if ((parser.getToken() & Token.FutureReserved) === Token.FutureReserved) {
-    hasStrictReserved = 1
-  }
-
   const expr = parseIdentifier(parser, context, allowRegExp)
   parser.assignable = AssignmentTargetKind.Simple
   if (parser.getToken() === Token.Arrow) {
@@ -5318,17 +5288,13 @@ function parseIdentifierOrArrow (parser, context, privateScope, allowRegExp = 0,
       ? createArrowHeadParsingScope(parser, tokenValue, tokenStart, currentLocation)
       : undefined
 
-    if (isNonSimpleParameterList) parser.flags |= Flags.NonSimpleParameterList
-    if (hasStrictReserved) parser.flags |= Flags.HasStrictReserved
-
     return parseArrowFunctionExpression(parser, context, scope, privateScope, [expr], 0, tokenStart)
   }
   return expr
 }
 
-function parseArrowFromIdentifier (parser, context, privateScope, value, expr, inNew, canAssign, isAsync, start, origin = Origin.None) {
+function parseArrowFromIdentifier (parser, context, privateScope, value, expr, canAssign, isAsync, start, origin = Origin.None) {
   if (!canAssign) parser.report(Errors.InvalidAssignmentTarget)
-  if (inNew) parser.report(Errors.InvalidAsyncArrow)
   parser.flags &= ~Flags.NonSimpleParameterList
   const scope = parser.options.lexical
     ? createArrowHeadParsingScope(parser, value, start, parser.currentLocation)
@@ -5657,17 +5623,11 @@ function parseMetaProperty (parser, context, meta, start) {
 }
 
 function parseAsyncArrowAfterIdent (parser, context, privateScope, canAssign, start) {
-  if ((parser.getToken() & Token.Type) === (Token.AwaitKeyword & Token.Type)) parser.report(Errors.AwaitInParameter)
-
   if (parser.getToken() === Token.YieldKeyword) {
     parser.report(Errors.YieldInParameter)
   }
 
-  classifyIdentifier(parser, context, parser.getToken())
-
-  if ((parser.getToken() & Token.FutureReserved) === Token.FutureReserved) {
-    parser.flags |= Flags.HasStrictReserved
-  }
+  classifyIdentifier(parser, parser.getToken())
 
   return parseArrowFromIdentifier(
     parser,
@@ -5675,7 +5635,6 @@ function parseAsyncArrowAfterIdent (parser, context, privateScope, canAssign, st
     privateScope,
     parser.tokenValue,
     parseIdentifier(parser, context),
-    0,
     canAssign,
     1,
     start
@@ -6067,10 +6026,6 @@ function parseDecorator (parser, context, privateScope) {
 
     if (token === Token.AwaitKeyword) {
       parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
-    }
-
-    if (token === Token.YieldKeyword && context & Context.InYieldContext) {
-      parser.report(Errors.DisallowedInContext, 'yield')
     }
 
     let memberExpression = parseIdentifier(parser, context)
@@ -6489,13 +6444,6 @@ function parseAndClassifyIdentifier (parser, context, scope, kind, origin = Orig
     parser.report(Errors.KeywordNotId)
   }
 
-  if (token === Token.YieldKeyword) {
-    parser.report(context & Context.InYieldContext ? Errors.YieldInParameter : Errors.YieldIdentInModule)
-  }
-
-  if ((token & Token.Type) === (Token.LetKeyword & Token.Type)) {
-    if (kind & (BindingKind.Let | BindingKind.Const)) parser.report(Errors.InvalidLetConstBinding)
-  }
   if (token === Token.AwaitKeyword) {
     parser.report(context & Context.InAwaitContext ? Errors.InvalidAwaitAsIdentifier : Errors.AwaitIdentInModuleOrAsyncFunc)
   }
@@ -6835,7 +6783,7 @@ function parseJSXExpressionContainer (parser, context, privateScope, inJSXChild,
   const { tokenStart } = parser
   if (parser.getToken() === Token.Ellipsis) {
     if (isAttr) parser.report(Errors.InvalidNonEmptyJSXExpr)
-    return parseJSXSpreadChild(parser, context, privateScope, inJSXChild, start)
+    return parseJSXSpreadChild(parser, context, privateScope, start)
   }
 
   let expression
@@ -6870,7 +6818,7 @@ function parseJSXExpressionContainer (parser, context, privateScope, inJSXChild,
   )
 }
 
-function parseJSXSpreadChild (parser, context, privateScope, inJSXChild, start) {
+function parseJSXSpreadChild (parser, context, privateScope, start) {
   consume(parser, context | Context.AllowRegExp, Token.Ellipsis)
   const expression = parseExpression(parser, context, privateScope, 1, 0, parser.tokenStart)
 
@@ -6878,11 +6826,7 @@ function parseJSXSpreadChild (parser, context, privateScope, inJSXChild, start) 
     parser.report(Errors.ExpectedToken, KeywordDescTable[Token.RightBrace & Token.Type])
   }
 
-  if (inJSXChild) {
-    nextJSXToken(parser)
-  } else {
-    nextToken(parser, context)
-  }
+  nextJSXToken(parser)
 
   return parser.finishNode(
     {

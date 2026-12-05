@@ -115,3 +115,16 @@ test("parse: passes the whitespace option through the constructor", () => {
 test("parse: passes the whitespace option through the static method", () => {
   assert.ok(AbstractSyntaxTree.parse(" a ", { whitespace: true }).spacing)
 })
+
+test("parse: fills arrays of comments and tokens the same with whitespace", () => {
+  const collected = (options) => {
+    const onComment = []
+    const onToken = []
+    parse("/*a*/ b ( c ) // d", { ...options, ranges: true, onComment, onToken })
+    return { onComment, onToken }
+  }
+  const { onComment, onToken } = collected({ whitespace: true })
+  assert.deepStrictEqual({ onComment, onToken }, collected({ preserveParens: true }))
+  assert.strictEqual(onComment.length, 2)
+  assert.strictEqual(onToken.length, 4)
+})

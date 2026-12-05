@@ -37,7 +37,6 @@ function scanJSXString (parser) {
     char = advanceChar(parser)
   }
 
-  if (char !== quote) parser.report(Errors.UnterminatedString)
   parser.tokenValue = decodeHTMLStrict(parser.source.slice(start, parser.index))
   advanceChar(parser)
   if (parser.options.raw) parser.tokenRaw = parser.source.slice(parser.tokenIndex, parser.index)
@@ -95,8 +94,6 @@ function nextJSXToken (parser) {
 
     if (CharTypes[parser.currentChar] & CharFlags.JSXToken) break
   }
-
-  if (parser.tokenIndex === parser.index) parser.report(Errors.Unexpected)
 
   const sourceSlice = parser.source.slice(parser.tokenIndex, parser.index)
   const raw = hasCarriageReturn ? sourceSlice.replaceAll('\r\n', '\n') : sourceSlice

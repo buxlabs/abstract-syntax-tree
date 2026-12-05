@@ -57,6 +57,52 @@ const invalid = {
   "await in a call inside an arrow parameter": "(a = b.c(await d)) => {}",
   "await in a conditional inside an async function arrow parameter": "async function f() { (a = b ? await d : 1) => {} }",
   "await in a call inside an async arrow parameter": "async (a = b.c(await d)) => {}",
+  "a catch clause without a try": "catch (a) {}",
+  "a finally clause without a try": "finally {}",
+  "an await using declaration in a static block": "class A { static { await using a = b } }",
+  "an awaited using as the base of a power": "await using ** a",
+  "a pattern as a later binding of a using declaration": "{ using a = b, { c } = d }",
+  "a for await loop with semicolons": "async function f() { for await (;;) {} }",
+  "a for await loop with a declaration and semicolons": "async function f() { for await (let a = 1;;) {} }",
+  "a for await loop over the keys of an object": "async function f() { for await (a in b) {} }",
+  "a default in an object that is a member in an array in parentheses": "([{ a = 1 }.b])",
+  "a default in an object before a member in parentheses": "({ a = 1 }, b.c)",
+  "a default in an object in nested parentheses": "(({ a = 1 }), 1)",
+  "a default in an object that is a member after an assignment": "({ a = 1 } = b, { c = 1 }.d)",
+  "a setter without a parameter": "x = { set a() {} }",
+  "a setter with two parameters": "x = { set a(b, c) {} }",
+  "a default in an object that is a member in parentheses": "({ a = 1 }.b)",
+  "a default in an object that is a member in a sequence": "(a, { b = 1 }.c)",
+  "a duplicate __proto__ in an async call": "async({ __proto__: a, __proto__: b })",
+  "an arrow after new": "new a => 1",
+  "an async arrow after new": "new async => 1",
+  "a decorator named await": "@await class A {}",
+  "a decorator named yield": "@yield class A {}",
+  "an async arrow with a parameter named await": "async await => 1",
+  "an async arrow with a parameter named yield": "async yield => 1",
+  "an async arrow with a parameter named let": "async let => 1",
+  "an async arrow with a parameter named static": "async static => 1",
+  "a let binding named let": "let let = 1",
+  "a destructured binding named let": "let [let] = a",
+  "a destructured binding named yield": "var [yield] = a",
+  "a function named yield": "function yield() {}",
+  "a function named yield through an escape": "function yi\\u0065ld() {}",
+  "a parameter repeated in a method": "x = { a(b, b) {} }",
+  "half of a surrogate pair in a name": "a\ud800",
+  "an identifier escape without a first digit": "\\uZ000",
+  "an identifier escape without a second digit": "\\u0Z00",
+  "an identifier escape without a third digit": "\\u00Z0",
+  "an identifier escape without a fourth digit": "\\u000Z",
+  "a line feed in a regular expression": "/a\n/",
+  "a carriage return in a regular expression": "/a\r/",
+  "a line separator in a regular expression": "/a\u2028/",
+  "a line feed in a class of a regular expression": "/[\n]/",
+  "a template that ends after a substitution": "`${a}",
+  "a tagged template that ends after a bad escape": "a`\\u\r",
+  "a closing tag after an opening fragment": "<></a>",
+  "two expressions in a jsx child": "<a>{b c}</a>",
+  "two expressions in a jsx spread child": "<a>{...b c}</a>",
+  "a jsx attribute string without an end": "<a b=\"c",
 }
 
 for (const [label, source] of Object.entries(invalid)) {
@@ -112,6 +158,33 @@ const valid = {
   "a private field after import.meta that starts a statement": "class A { #a; b() { import.meta.url && this.#a } }",
   "a private field after import.meta and a comma": "class A { #a; b() { import.meta, this.#a } }",
   "a private field in a deferred import that starts a statement": "class A { #a; b() { import.defer(this.#a) } }",
+  "a use strict directive before a name on the next line": "\"use strict\"\na",
+  "a use strict string continued by an operator on the next line": "\"use strict\"\n+ a",
+  "a use strict string continued by a comma on the next line": "\"use strict\"\n, a",
+  "a use strict string continued by a question mark on the next line": "\"use strict\"\n? a : b",
+  "a use strict string continued by a template on the next line": "\"use strict\"\n`a`",
+  "a use strict string continued by a member on the next line": "\"use strict\"\n.a",
+  "a use strict directive before a name on the next line of a function": "function f() { \"use strict\"\n a }",
+  "a use strict string continued by an operator in a function": "function f() { \"use strict\"\n + a }",
+  "a use strict string continued by a comma in a function": "function f() { \"use strict\"\n , a }",
+  "a use strict string continued by a question mark in a function": "function f() { \"use strict\"\n ? a : b }",
+  "a use strict string continued by a template in a function": "function f() { \"use strict\"\n `a` }",
+  "a use strict string continued by a member in a function": "function f() { \"use strict\"\n .a }",
+  "an async call after a yield in parentheses": "function* f() { (yield, async(a)) }",
+  "parentheses after a yield in parentheses": "function* f() { (yield, (a)) }",
+  "a variable named using after await": "await using",
+  "a member of a variable named using after await": "await using.a",
+  "an array member of a variable named using": "using [a] = b",
+  "a setter with a comma after its parameter": "x = { set a(b,) {} }",
+  "a private getter and setter of the same name": "class A { get #a() {} set #a(b) {} }",
+  "a static private getter and setter of the same name": "class A { static get #a() {} static set #a(b) {} }",
+  "parentheses after an await in parentheses": "(await a, (b))",
+  "an async call after an await in parentheses": "(await a, async(b))",
+  "a variable named as": "as",
+  "an arrow with a parameter named as": "as => 1",
+  "an async arrow with a parameter named of": "async of => 1",
+  "a tagged template with a carriage return after a bad escape": "a`\\u\r`",
+  "a tagged template with a substitution after a bad escape": "a`\\u\r\n${b}\\u\n`",
 }
 
 for (const [label, source] of Object.entries(valid)) {
@@ -206,3 +279,31 @@ test("parse: keeps a jsx spread child in a fragment", () => {
     ["JSXSpreadChild", "JSXText"]
   )
 })
+
+const texts = {
+  "a carriage return and a line feed": ["<a>b\r\nc</a>", "b\nc"],
+  "a lone carriage return": ["<a>b\rc</a>", "b\rc"],
+  "a line separator": ["<a>b\u2028c</a>", "b\u2028c"],
+  "a paragraph separator": ["<a>b\u2029c</a>", "b\u2029c"],
+}
+
+for (const [label, [source, expected]] of Object.entries(texts)) {
+  test(`parse: reads a jsx text with ${label}`, () => {
+    const [text] = parse(source, { jsx: true }).body[0].expression.children
+    assert.strictEqual(text.value, expected)
+  })
+}
+
+test("parse: counts the lines of a jsx text that holds separators", () => {
+  assert.throws(() => parse("<a>\u2028\r\n\u2029</a>;\n )", { jsx: true }), {
+    message: "[5:1-5:2]: Unexpected token: ')'",
+  })
+})
+
+const arrows = ["a => 1", "async => 1", "async a => 1", "as => 1", "export default async => 1", "new (a => 1)"]
+
+for (const source of arrows) {
+  test(`parse: reads the arrow in ${source} the same with and without scopes`, () => {
+    assert.deepStrictEqual(parse(source, { lexical: true }), parse(source, { lexical: false }))
+  })
+}

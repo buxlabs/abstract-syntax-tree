@@ -81,6 +81,7 @@ function writeSeparated (state, node, part) {
     if (!hasComma) state.write(',')
     if (entry !== undefined) writeSection(state, entry.before)
     else if (index > 0) state.write(' ')
+    else state.tight = true
     if (item !== null) writeChild(state, node, part.list, item)
     const isLast = index === items.length - 1
     const mayEndWithComma = part.trailing && item?.type !== 'RestElement'

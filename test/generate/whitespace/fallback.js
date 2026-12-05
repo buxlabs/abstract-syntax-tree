@@ -10,6 +10,8 @@ const whitespace = (value) => ({ type: "Whitespace", value })
 const block = (value) => ({ type: "Comment", kind: "block", value })
 const line = (value) => ({ type: "Comment", kind: "line", value })
 const identifier = (name) => ({ type: "Identifier", name })
+const statementOf = (name) => ({ type: "ExpressionStatement", expression: identifier(name) })
+const signed = (operator) => ({ type: "UnaryExpression", operator, prefix: true, argument: identifier("b") })
 const sum = (spacing) => ({
   type: "BinaryExpression",
   operator: "+",
@@ -226,6 +228,74 @@ const changes = {
     (tree) => tree.body[0].expression.arguments.push(identifier("b")),
     "new A(b)",
   ],
+  "a bare import gets a default specifier": [
+    "import \"a\"",
+    (tree) => tree.body[0].specifiers.push({ type: "ImportDefaultSpecifier", local: identifier("b") }),
+    "import b from \"a\"",
+  ],
+  "the sections of import specifiers are taken out": [
+    "import a, { b } from \"c\"",
+    (tree) => delete tree.body[0].spacing.specifiers,
+    "import a, { b } from \"c\"",
+  ],
+  "the section after a default import is taken out": [
+    "import a , { b } from \"c\"",
+    (tree) => delete tree.body[0].spacing.specifiers[0].after,
+    "import a, { b } from \"c\"",
+  ],
+  "the attributes of an import are taken out": [
+    "import \"a\"",
+    (tree) => delete tree.body[0].attributes,
+    "import \"a\"",
+  ],
+  "the arguments of a call are taken out": [
+    "a()",
+    (tree) => delete tree.body[0].expression.arguments,
+    "a()",
+  ],
+  "a subtraction gets a negated operand": [
+    "a-b",
+    (tree) => (tree.body[0].expression.right = signed("-")),
+    "a - -b",
+  ],
+  "an addition gets a plus operand": [
+    "a+b",
+    (tree) => (tree.body[0].expression.right = signed("+")),
+    "a + +b",
+  ],
+  "a statement is added to a block on one line": [
+    "{ a }",
+    (tree) => tree.body[0].body.push(statementOf("b")),
+    "{ a; b }",
+  ],
+  "a statement is added to a block without a section before its end": [
+    "{ a }",
+    (tree) => {
+      tree.body[0].body.push(statementOf("b"))
+      delete tree.body[0].spacing.beforeClose
+    },
+    "{ a; b }",
+  ],
+  "a statement is added to a block that ends on its own line": [
+    "{ a\n}",
+    (tree) => tree.body[0].body.push(statementOf("b")),
+    "{ a; b }",
+  ],
+  "a statement is added after an exported variable without a semicolon": [
+    "export const a = 1",
+    (tree) => tree.body.push(statementOf("b")),
+    "export const a = 1; b",
+  ],
+  "a statement is added after an exported function": [
+    "export function a () {}",
+    (tree) => tree.body.push(statementOf("b")),
+    "export function a () {} b",
+  ],
+  "a statement is added after exported names without a semicolon": [
+    "let a\nexport { a }",
+    (tree) => tree.body.push(statementOf("b")),
+    "let a; export { a }; b",
+  ],
 }
 
 for (const [label, [source, change, expected]] of Object.entries(changes)) {
@@ -233,5 +303,11 @@ for (const [label, [source, change, expected]] of Object.entries(changes)) {
     const tree = kept(source)
     change(tree)
     assert.deepStrictEqual(parse(generate(tree)), parse(expected))
+  })
+}
+
+for (const source of ["export { \"a\" } from \"b\"", "export { \"a\" as \"a\" } from \"b\"", "import { \"a\" as a } from \"b\""]) {
+  test(`generate: writes names given as strings back in ${source}`, () => {
+    assert.strictEqual(generate(kept(source)), source)
   })
 }

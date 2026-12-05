@@ -93,11 +93,7 @@ function attachSpacing (tree, source, tokens, options) {
     }
   }
 
-  const visited = new WeakSet()
-
   function visit (node) {
-    if (visited.has(node)) return
-    visited.add(node)
     const children = childrenOf(node)
     if (!typesWithoutSpacing.has(node.type)) {
       const parts = partsOf(node, children)

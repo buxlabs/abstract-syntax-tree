@@ -1,4 +1,4 @@
-const { Context, BindingKind, Flags } = require('./constants')
+const { Context, Flags } = require('./constants')
 const { Errors } = require('./errors')
 const { nextToken } = require('./lexer/scan')
 const { KeywordDescTable, Token } = require('./token')
@@ -83,7 +83,7 @@ function reinterpretToPattern (parser, node) {
   }
 }
 
-function validateBindingIdentifier (parser, kind, t, skipEvalArgCheck) {
+function validateBindingIdentifier (parser, t, skipEvalArgCheck) {
   if ((t & Token.FutureReserved) === Token.FutureReserved) {
     parser.report(Errors.UnexpectedStrictReserved)
   }
@@ -96,16 +96,8 @@ function validateBindingIdentifier (parser, kind, t, skipEvalArgCheck) {
     parser.report(Errors.KeywordNotId)
   }
 
-  if (kind & (BindingKind.Let | BindingKind.Const) && (t & Token.Type) === (Token.LetKeyword & Token.Type)) {
-    parser.report(Errors.InvalidLetConstBinding)
-  }
-
   if (t === Token.AwaitKeyword) {
     parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
-  }
-
-  if (t === Token.YieldKeyword) {
-    parser.report(Errors.DisallowedInContext, 'yield')
   }
 }
 
@@ -132,10 +124,6 @@ function validateFunctionName (parser, t) {
 
   if ((t & ~Token.IsEscaped) === Token.AwaitKeyword) {
     parser.report(Errors.AwaitIdentInModuleOrAsyncFunc)
-  }
-
-  if ((t & ~Token.IsEscaped) === Token.YieldKeyword) {
-    parser.report(Errors.DisallowedInContext, 'yield')
   }
 }
 
@@ -200,12 +188,10 @@ function isValidIdentifier (context, t) {
   return (t & Token.Contextual) === Token.Contextual
 }
 
-function classifyIdentifier (parser, context, t) {
+function classifyIdentifier (parser, t) {
   if ((t & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) parser.report(Errors.StrictEvalArguments)
 
   if ((t & Token.Type) === (Token.LetKeyword & Token.Type)) parser.report(Errors.InvalidStrictLet)
-
-  if (!isValidIdentifier(context, t)) parser.report(Errors.Unexpected)
 }
 
 module.exports = {

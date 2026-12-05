@@ -50,11 +50,6 @@ class Scope {
       if (value && value & BindingKind.LexicalBinding) {
         throw new ParseError(tokenStart, tokenEnd, Errors.DuplicateBinding, name)
       }
-      if (currentScope === this) {
-        if (value && value & BindingKind.ArgumentList && kind & BindingKind.ArgumentList) {
-          currentScope.recordScopeError(Errors.DuplicateBinding, tokenStart, tokenEnd, name)
-        }
-      }
       if (value && value & BindingKind.CatchPattern) {
         throw new ParseError(tokenStart, tokenEnd, Errors.DuplicateBinding, name)
       }
