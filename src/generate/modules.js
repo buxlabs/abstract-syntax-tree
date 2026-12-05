@@ -1,8 +1,8 @@
+const { quoteString } = require('./quote')
 const { writeNode, writeList } = require('./write')
 
-function nameOf (node) {
-  if (node.type !== 'Literal') return node.name
-  return node.raw ?? JSON.stringify(node.value)
+function nameOf (state, node) {
+  return node.type === 'Literal' ? quoteString(state, node) : node.name
 }
 
 function writeRenaming (state, specifier, name, alias) {
@@ -31,7 +31,7 @@ function writeSource (state, node) {
 const PREFIXES = new Map([['ImportDefaultSpecifier', ''], ['ImportNamespaceSpecifier', '* as ']])
 
 function writeImportSpecifier (state, specifier) {
-  writeRenaming(state, specifier, nameOf(specifier.imported), nameOf(specifier.local))
+  writeRenaming(state, specifier, nameOf(state, specifier.imported), nameOf(state, specifier.local))
 }
 
 function writePrefixedSpecifier (state, specifier) {
@@ -78,7 +78,7 @@ function ExportDefaultDeclaration (node, state) {
 }
 
 function writeExportSpecifier (state, specifier) {
-  writeRenaming(state, specifier, nameOf(specifier.local), nameOf(specifier.exported))
+  writeRenaming(state, specifier, nameOf(state, specifier.local), nameOf(state, specifier.exported))
 }
 
 function ExportNamedDeclaration (node, state) {
@@ -99,7 +99,7 @@ function ExportNamedDeclaration (node, state) {
 }
 
 function ExportAllDeclaration (node, state) {
-  const alias = node.exported == null ? '' : `as ${nameOf(node.exported)} `
+  const alias = node.exported == null ? '' : `as ${nameOf(state, node.exported)} `
   state.write(`export * ${alias}from `)
   writeSource(state, node)
   state.write(';')

@@ -20,6 +20,7 @@ module.exports = function createState (options) {
     indent: options.indent ?? '  ',
     lineEnd: options.lineEnd ?? '\n',
     indentLevel: options.startingIndentLevel ?? 0,
+    quotes: options.quotes ?? 'auto',
     writeComments: Boolean(options.comments)
   }
   const append = options.output == null

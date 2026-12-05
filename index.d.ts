@@ -31,6 +31,7 @@ interface GenerateOptions {
   lineEnd?: string
   startingIndentLevel?: number
   comments?: boolean
+  quotes?: 'single' | 'double' | 'auto'
   generator?: any
   expressionsPrecedence?: Record<string, number>
   output?: any

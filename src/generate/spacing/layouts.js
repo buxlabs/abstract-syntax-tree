@@ -1,3 +1,4 @@
+const { writeAttributeValue } = require('../jsx')
 const { writeSequence, writeNode } = require('../write')
 const { writeSection } = require('./sections')
 const { writeParts, writeSemicolons, endsWithoutSemicolon } = require('./write')
@@ -299,7 +300,7 @@ const layouts = {
   JSXClosingElement: () => ['<', '/', child('name'), '>'],
   JSXOpeningFragment: () => ['<', '>'],
   JSXClosingFragment: () => ['<', '/', '>'],
-  JSXAttribute: (node) => [child('name'), node.value && '=', node.value && child('value')],
+  JSXAttribute: (node) => [child('name'), node.value && '=', node.value && child('value', { write: writeAttributeValue })],
   JSXSpreadAttribute: () => ['{', '...', child('argument'), '}'],
   JSXExpressionContainer: () => ['{', child('expression'), '}'],
   JSXSpreadChild: () => ['{', '...', child('expression'), '}'],

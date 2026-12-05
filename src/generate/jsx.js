@@ -16,8 +16,10 @@ function quoteAttribute (text) {
   return `'${escaped.replace(/'/g, '&#39;')}'`
 }
 
-function isTextWithoutRaw (node) {
-  return node.type === 'Literal' && typeof node.value === 'string' && node.raw == null
+function writeAttributeValue (state, value) {
+  const isText = value.type === 'Literal' && typeof value.value === 'string'
+  if (isText) state.write(value.raw ?? quoteAttribute(value.value), value)
+  else writeNode(state, value)
 }
 
 function writeSpread (state, argument) {
@@ -103,8 +105,7 @@ function JSXAttribute (node, state) {
   writeNode(state, node.name)
   if (!node.value) return
   state.write('=')
-  if (isTextWithoutRaw(node.value)) state.write(quoteAttribute(node.value.value), node.value)
-  else writeNode(state, node.value)
+  writeAttributeValue(state, node.value)
 }
 
 function JSXSpreadAttribute (node, state) {
@@ -125,6 +126,7 @@ function JSXExpressionContainer (node, state) {
 function JSXEmptyExpression () {}
 
 module.exports = {
+  writeAttributeValue,
   JSXElement,
   JSXOpeningElement,
   JSXClosingElement,

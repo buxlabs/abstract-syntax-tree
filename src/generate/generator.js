@@ -2,7 +2,7 @@ const statements = require('./statements')
 const { writeDeclarations, ...declarations } = require('./declarations')
 const modules = require('./modules')
 const expressions = require('./expressions')
-const jsx = require('./jsx')
+const { writeAttributeValue, ...jsx } = require('./jsx')
 const spaced = require('./spacing/layouts')
 const { Whitespace, Comment } = require('./spacing/sections')
 

@@ -1,3 +1,4 @@
+const { quoteString } = require('./quote')
 const { NEEDS_PARENTHESES, isLooser, needsParentheses } = require('./precedence')
 const {
   writeNode,
@@ -263,7 +264,8 @@ function RegExpLiteral (node, state) {
 }
 
 function Literal (node, state) {
-  if (node.raw != null) state.write(node.raw, node)
+  if (typeof node.value === 'string') state.write(quoteString(state, node), node)
+  else if (node.raw != null) state.write(node.raw, node)
   else if (node.regex != null) state.generator.RegExpLiteral(node, state)
   else if (node.bigint != null) state.write(`${node.bigint}n`, node)
   else state.write(JSON.stringify(node.value), node)
