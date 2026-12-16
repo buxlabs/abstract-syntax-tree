@@ -675,6 +675,27 @@ const source = `class Counter {
 console.log(metrics(source).cohesion) // 2: format shares nothing with the other methods
 ```
 
+Pass `functions: true` to also measure every function on its own, in the order they appear:
+
+```js
+const { metrics } = require("abstract-syntax-tree")
+
+const source = `function outer (a) {
+  if (a) { return 1 }
+  function inner (b) {
+    return b ? 2 : 3
+  }
+  return inner(a)
+}`
+console.log(metrics(source, { functions: true }).functions)
+// [
+//   { name: "outer", line: 1, complexity: { cognitive: 1, cyclomatic: 2 }, depth: 1 },
+//   { name: "inner", line: 3, complexity: { cognitive: 1, cyclomatic: 2 }, depth: 0 }
+// ]
+```
+
+A nested function, including a callback, gets its own entry and is left out of the numbers of the function around it, and so are static blocks and class field initializers. Each function is scored as if it stood alone, so it does not start deeper because of where it is written. The name is the function's own or the one of the variable, key or member it is assigned to, `default` for an anonymous default export and `null` when nothing names it. The line is `null` for a tree parsed without `loc`.
+
 `module.exports = { a, b }` becomes a default export *and* named exports for the keys that can be read statically, the same thing Node does, so both import styles work and unused names still shake out:
 
 ```js

@@ -1,5 +1,9 @@
 # abstract-syntax-tree changelog
 
+## Unreleased
+
+* add: `functions` option of `metrics` that measures the complexity and depth of every function on its own
+
 ## 3.0.0
 
 * remove: all dependencies, the parser, generator, traversal, selectors and source maps are now part of the library

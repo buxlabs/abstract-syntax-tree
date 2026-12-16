@@ -3,10 +3,11 @@ const cognitive = require('./cognitive')
 const cyclomatic = require('./cyclomatic')
 const depth = require('./depth')
 const cohesion = require('./cohesion')
+const functions = require('./functions')
 
-module.exports = function metrics (tree) {
-  const node = typeof tree === 'string' ? parse(tree) : tree
-  return {
+module.exports = function metrics (tree, options = {}) {
+  const node = typeof tree === 'string' ? parse(tree, { loc: Boolean(options.functions) }) : tree
+  const result = {
     complexity: {
       cognitive: cognitive(node),
       cyclomatic: cyclomatic(node)
@@ -14,4 +15,6 @@ module.exports = function metrics (tree) {
     depth: depth(node),
     cohesion: cohesion(node)
   }
+  if (options.functions) result.functions = functions(node)
+  return result
 }

@@ -11,10 +11,11 @@ const NESTING = new Set([
   'TryStatement'
 ])
 
-module.exports = function depth (tree) {
+module.exports = function depth (tree, skip = () => false) {
   let deepest = 0
 
   function visit (node, level, parent) {
+    if (skip(node)) return
     const chained = node.type === 'IfStatement' && parent && parent.type === 'IfStatement' && parent.alternate === node
     if (NESTING.has(node.type) && !chained) level++
     if (level > deepest) deepest = level

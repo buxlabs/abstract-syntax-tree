@@ -21,11 +21,12 @@ function decision (node) {
   return false
 }
 
-module.exports = function cyclomatic (tree) {
+module.exports = function cyclomatic (tree, skip = () => false) {
   let total = 1
   const stack = [tree]
   while (stack.length) {
     const node = stack.pop()
+    if (skip(node)) continue
     if (decision(node)) total++
     stack.push(...children(node))
   }

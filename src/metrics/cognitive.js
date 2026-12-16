@@ -3,7 +3,7 @@ const children = require('./children')
 const LOOPS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement'])
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 
-module.exports = function cognitive (tree) {
+module.exports = function cognitive (tree, skip = () => false) {
   let total = 0
 
   function visitAll (nodes, nesting, inside) {
@@ -44,6 +44,7 @@ module.exports = function cognitive (tree) {
   }
 
   function visit (node, nesting, inside) {
+    if (skip(node)) return
     if (node.type === 'IfStatement') return visitIf(node, nesting, inside, false)
     if (node.type === 'LogicalExpression') return visitLogical(node, nesting, inside)
 

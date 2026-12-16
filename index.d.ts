@@ -169,6 +169,20 @@ interface BundleOptions extends GraphOptions {
   cycles?: "allow" | "throw"
 }
 
+interface MetricsOptions {
+  functions?: boolean
+}
+
+interface FunctionMetrics {
+  name: string | null
+  line: number | null
+  complexity: {
+    cognitive: number
+    cyclomatic: number
+  }
+  depth: number
+}
+
 interface Metrics {
   complexity: {
     cognitive: number
@@ -176,6 +190,7 @@ interface Metrics {
   }
   depth: number
   cohesion: number
+  functions?: FunctionMetrics[]
 }
 
 interface Graph {
@@ -234,7 +249,7 @@ declare class AbstractSyntaxTree {
 
   static prune(tree: Node): Node
 
-  static metrics(tree: Node | string): Metrics
+  static metrics(tree: Node | string, options?: MetricsOptions): Metrics
 
   static bundle(tree: Node | string, options?: BundleOptions): Program
 
@@ -391,7 +406,7 @@ declare class AbstractSyntaxTree {
 
   prune(): Node
 
-  metrics(): Metrics
+  metrics(options?: MetricsOptions): Metrics
 
   bundle(options?: BundleOptions): Program
 

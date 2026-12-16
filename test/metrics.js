@@ -338,3 +338,172 @@ test("metrics: does not count recursion", () => {
 test("metrics: does not take this of a nested class for the outer one", () => {
   assert.equal(cohesion("class A { a () { return this.x } b () { return class { y = this.x } } }"), 2)
 })
+
+const functions = (source) => metrics(source, { functions: true }).functions
+const names = (source) => functions(source).map((entry) => entry.name)
+const measured = (source) => Object.fromEntries(functions(source).map((entry) => [entry.name, entry]))
+
+test("functions: are not reported unless asked for", () => {
+  assert.equal("functions" in metrics("function a () {}"), false)
+  assert.equal("functions" in metrics("function a () {}", { functions: false }), false)
+})
+
+test("functions: leave the metrics of the whole tree as they are", () => {
+  const source = "function a () { if (x) {} function b () { if (y) {} } }"
+  const { functions: list, ...rest } = metrics(source, { functions: true })
+  assert.deepEqual(rest, metrics(source))
+  assert.equal(list.length, 2)
+})
+
+test("functions: is an empty list without functions", () => {
+  assert.deepEqual(functions(""), [])
+  assert.deepEqual(functions("if (a) {}"), [])
+})
+
+test("functions: reports the name, line, complexity and depth", () => {
+  const source = "const a = 1\nfunction sign (a) {\n  if (a > 0) { return 1 }\n  return a < 0 ? -1 : 0\n}"
+  assert.deepEqual(functions(source), [
+    { name: "sign", line: 2, complexity: { cognitive: 2, cyclomatic: 3 }, depth: 1 }
+  ])
+})
+
+test("functions: have no line in a tree without locations", () => {
+  const result = metrics(parse("function a () {}"), { functions: true })
+  assert.equal(result.functions[0].line, null)
+})
+
+test("functions: read the line from a tree with locations", () => {
+  const result = metrics(parse("\n\nfunction a () {}", { loc: true }), { functions: true })
+  assert.equal(result.functions[0].line, 3)
+})
+
+test("functions: are available as a static and an instance method", () => {
+  const source = "function a () { if (b) {} }"
+  const expected = metrics(source, { functions: true })
+  assert.deepEqual(new AbstractSyntaxTree(source).metrics({ functions: true }), expected)
+  assert.deepEqual(AbstractSyntaxTree.metrics(source, { functions: true }), expected)
+})
+
+test("functions: are listed in the order they appear", () => {
+  assert.deepEqual(names("function a () { function b () {} } function c () {}"), ["a", "b", "c"])
+})
+
+test("functions: includes the node itself when a function is measured", () => {
+  const node = parse("function a () { if (b) {} }").body[0]
+  assert.deepEqual(metrics(node, { functions: true }).functions, [
+    { name: "a", line: null, complexity: { cognitive: 1, cyclomatic: 2 }, depth: 1 }
+  ])
+})
+
+test("functions: take the name of a declaration or a named expression", () => {
+  assert.deepEqual(names("function a () {}"), ["a"])
+  assert.deepEqual(names("async function a () {}"), ["a"])
+  assert.deepEqual(names("function * a () {}"), ["a"])
+  assert.deepEqual(names("const a = function b () {}"), ["b"])
+})
+
+test("functions: take the name of the variable they are assigned to", () => {
+  assert.deepEqual(names("const a = () => {}"), ["a"])
+  assert.deepEqual(names("let a = function () {}"), ["a"])
+  assert.deepEqual(names("a = () => {}"), ["a"])
+  assert.deepEqual(names("a ||= () => {}"), ["a"])
+})
+
+test("functions: take the name of the member they are assigned to", () => {
+  assert.deepEqual(names("exports.a = function () {}"), ["a"])
+  assert.deepEqual(names('exports["a"] = () => {}'), ["a"])
+  assert.deepEqual(names("exports[a] = () => {}"), [null])
+})
+
+test("functions: take the name of a default value", () => {
+  assert.deepEqual(names("const { a = () => {} } = b"), ["a"])
+  assert.deepEqual(names("function f (a = () => {}) {}"), ["f", "a"])
+})
+
+test("functions: take the name of an object key", () => {
+  assert.deepEqual(names("x({ a () {}, b: () => {}, 'c d': function () {} })"), ["a", "b", "c d"])
+  assert.deepEqual(names("x({ [a]: () => {} })"), [null])
+})
+
+test("functions: take the name of a class member", () => {
+  assert.deepEqual(names("class A { constructor () {} a () {} static b () {} #c () {} d = () => {} }"), ["constructor", "a", "b", "#c", "d"])
+})
+
+test("functions: tell a getter from a setter", () => {
+  assert.deepEqual(names("class A { get a () { return 1 } set a (v) {} }"), ["get a", "set a"])
+  assert.deepEqual(names("x({ get a () { return 1 }, set a (v) {} })"), ["get a", "set a"])
+})
+
+test("functions: call an anonymous default export default", () => {
+  assert.deepEqual(names("export default function () {}"), ["default"])
+  assert.deepEqual(names("export default () => {}"), ["default"])
+  assert.deepEqual(names("export default function a () {}"), ["a"])
+})
+
+test("functions: have no name when nothing names them", () => {
+  assert.deepEqual(names("items.map(x => x)"), [null])
+  assert.deepEqual(names(";(function () {})()"), [null])
+  assert.deepEqual(names("const a = wrap(() => {})"), [null])
+})
+
+test("functions: start at a cyclomatic complexity of one and a cognitive of zero", () => {
+  assert.deepEqual(measured("function a () {}").a.complexity, { cognitive: 0, cyclomatic: 1 })
+  assert.deepEqual(measured("const a = () => 1").a.complexity, { cognitive: 0, cyclomatic: 1 })
+})
+
+test("functions: are measured independently of each other", () => {
+  const result = measured("function a () { if (x) {} } function b () { if (x) {} if (y) {} }")
+  assert.equal(result.a.complexity.cyclomatic, 2)
+  assert.equal(result.b.complexity.cyclomatic, 3)
+})
+
+test("functions: ignore the code around them", () => {
+  assert.deepEqual(measured("if (x) {} function a () {} y || z").a.complexity, { cognitive: 0, cyclomatic: 1 })
+})
+
+test("functions: leave nested declarations out of the outer function", () => {
+  const result = measured("function outer (a) { if (a) {} function inner (b) { if (b) {} if (!b) {} } }")
+  assert.deepEqual(result.outer.complexity, { cognitive: 1, cyclomatic: 2 })
+  assert.deepEqual(result.inner.complexity, { cognitive: 2, cyclomatic: 3 })
+})
+
+test("functions: leave callbacks out of the outer function", () => {
+  const result = functions("function a () { items.forEach(x => { if (x) {} }) }")
+  assert.deepEqual(result.map((entry) => entry.complexity.cyclomatic), [1, 2])
+})
+
+test("functions: leave out a function that is an operand or a branch", () => {
+  assert.deepEqual(measured("function a () { return b || function c () { if (x) {} } }").a.complexity, { cognitive: 1, cyclomatic: 2 })
+  assert.deepEqual(measured("function a () { return b ? function c () { if (x) {} } : d }").a.complexity, { cognitive: 1, cyclomatic: 2 })
+})
+
+test("functions: do not nest a function because of where it is written", () => {
+  const result = measured("function a () { for (;;) { const b = () => { if (x) {} } } }")
+  assert.deepEqual(result.b, { name: "b", line: 1, complexity: { cognitive: 1, cyclomatic: 2 }, depth: 1 })
+})
+
+test("functions: measure the depth of their own control flow", () => {
+  const result = measured("function a () { if (x) { function b () { for (;;) { while (y) { if (z) {} } } } } }")
+  assert.equal(result.a.depth, 1)
+  assert.equal(result.b.depth, 3)
+})
+
+test("functions: count the default values of their parameters as their own", () => {
+  assert.equal(measured("function a (b = c || d) {}").a.complexity.cyclomatic, 2)
+})
+
+test("functions: leave a static block out of the function around the class", () => {
+  assert.deepEqual(measured("function a () { class B { static { if (x) {} } } }").a.complexity, { cognitive: 0, cyclomatic: 1 })
+})
+
+test("functions: leave a field initializer out of the function around the class", () => {
+  assert.deepEqual(measured("function a () { class B { c = x || y } }").a.complexity, { cognitive: 0, cyclomatic: 1 })
+})
+
+test("functions: count a computed key in the function around the class", () => {
+  assert.equal(measured("function a () { class B { [x || y] () {} } }").a.complexity.cyclomatic, 2)
+})
+
+test("functions: have no name when assigned to a destructuring pattern", () => {
+  assert.deepEqual(names("const { a } = () => {}"), [null])
+})

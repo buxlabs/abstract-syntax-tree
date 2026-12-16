@@ -121,8 +121,8 @@ class AbstractSyntaxTree {
     return prune(tree)
   }
 
-  static metrics (tree) {
-    return metrics(tree)
+  static metrics (tree, options) {
+    return metrics(tree, options)
   }
 
   static bundle (tree, options) {
@@ -225,8 +225,8 @@ class AbstractSyntaxTree {
     return prune(this._tree)
   }
 
-  metrics () {
-    return metrics(this._tree)
+  metrics (options) {
+    return metrics(this._tree, options)
   }
 
   bundle (options) {
