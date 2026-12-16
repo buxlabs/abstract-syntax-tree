@@ -6,7 +6,7 @@ const cohesion = require('./cohesion')
 const functions = require('./functions')
 
 module.exports = function metrics (tree, options = {}) {
-  const node = typeof tree === 'string' ? parse(tree, { loc: Boolean(options.functions) }) : tree
+  const node = typeof tree === 'string' ? parse(tree, { loc: Boolean(options.functions), typescript: Boolean(options.typescript) }) : tree
   const result = {
     complexity: {
       cognitive: cognitive(node),

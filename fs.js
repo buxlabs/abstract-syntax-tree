@@ -1,9 +1,10 @@
 const fs = require('node:fs')
 const { isBuiltin } = require('node:module')
 const path = require('node:path')
+const { sourcesOf } = require('./src/graph/resolve')
 
-const EXTENSIONS = ['', '.js', '.mjs']
-const INDEXES = ['index.js', 'index.mjs']
+const EXTENSIONS = ['', '.js', '.mjs', '.ts', '.tsx', '.mts', '.cts']
+const INDEXES = ['index.js', 'index.mjs', 'index.ts', 'index.tsx']
 
 function file (id) {
   try {
@@ -25,6 +26,7 @@ function candidates (id) {
   const result = []
   for (const extension of EXTENSIONS) result.push(id + extension)
   for (const index of INDEXES) result.push(path.join(id, index))
+  result.push(...sourcesOf(id))
   return result
 }
 

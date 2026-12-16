@@ -30,7 +30,10 @@ function serializeNewExpression (node) {
   }
 }
 
+const ASSERTIONS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion'])
+
 function serialize (node) {
+  if (ASSERTIONS.has(node.type)) return serialize(node.expression)
   if (node.type === 'Literal') {
     if (node.regex) {
       return new RegExp(node.regex.pattern, node.regex.flags)

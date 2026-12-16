@@ -149,7 +149,12 @@ const Errors = {
   UnexpectedGreaterThanInJSXText: 149,
   InvalidDecoratedStaticBlock: 150,
   ForOfAsync: 151,
-  InvalidNewSuper: 152
+  InvalidNewSuper: 152,
+  TypeExpected: 153,
+  EmptyTypeParameters: 154,
+  EmptyTypeArguments: 155,
+  DuplicateModifier: 156,
+  AccessibilityModifierSeen: 157
 }
 
 const errorMessages = {
@@ -310,7 +315,12 @@ const errorMessages = {
   [Errors.UnexpectedGreaterThanInJSXText]: "Unexpected token `>`. Did you mean `&gt;` or `{'>'}`?",
   [Errors.InvalidDecoratedStaticBlock]: "Decorators can't be used with a static block",
   [Errors.ForOfAsync]: "The left-hand side of a for-of loop may not be 'async'",
-  [Errors.InvalidNewSuper]: "'super' cannot be called with new"
+  [Errors.InvalidNewSuper]: "'super' cannot be called with new",
+  [Errors.TypeExpected]: 'Type expected',
+  [Errors.EmptyTypeParameters]: 'Type parameter list cannot be empty',
+  [Errors.EmptyTypeArguments]: 'Type argument list cannot be empty',
+  [Errors.DuplicateModifier]: "Duplicate modifier: '%0'",
+  [Errors.AccessibilityModifierSeen]: 'Accessibility modifier already seen'
 }
 
 class ParseError extends SyntaxError {

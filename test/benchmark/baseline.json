@@ -1,0 +1,36 @@
+{
+  "environment": {
+    "node": "v24.12.0",
+    "machine": "Apple M1 Pro",
+    "commit": "1a4c928"
+  },
+  "results": {
+    "small parse ms": 0.059,
+    "small parse cst ms": 0.378,
+    "small generate ms": 0.02,
+    "small generate cst ms": 0.111,
+    "small walk ms": 0.028,
+    "small find ms": 0.039,
+    "small scope ms": 0.025,
+    "small metrics ms": 0.092,
+    "medium parse ms": 0.349,
+    "medium parse cst ms": 2.03,
+    "medium generate ms": 0.131,
+    "medium generate cst ms": 0.454,
+    "medium walk ms": 0.161,
+    "medium find ms": 0.226,
+    "medium scope ms": 0.142,
+    "medium metrics ms": 0.564,
+    "large parse ms": 4.841,
+    "large parse cst ms": 46.248,
+    "large generate ms": 2.63,
+    "large generate cst ms": 12.683,
+    "large walk ms": 3.353,
+    "large find ms": 4.54,
+    "large scope ms": 4.674,
+    "large metrics ms": 10.852,
+    "large tree MB": 2.276,
+    "large cst MB": 21.04,
+    "bundle ms": 5.265
+  }
+}

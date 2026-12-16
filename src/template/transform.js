@@ -2,7 +2,7 @@ const parse = require("../parse")
 const tokenize = require("./tokenize")
 const generate = require("../generate")
 
-function transform(string, data) {
+function transform(string, data, options) {
   const tokens = tokenize(string)
 
   tokens.forEach((token) => {
@@ -23,7 +23,7 @@ function transform(string, data) {
 
   const input = tokens.map((token) => token.value).join("")
 
-  const tree = parse(input)
+  const tree = parse(input, options)
   return tree
 }
 

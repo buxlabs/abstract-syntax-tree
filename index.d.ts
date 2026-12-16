@@ -21,6 +21,7 @@ interface ParseOptions {
   lexical?: boolean
   raw?: boolean
   whitespace?: boolean
+  typescript?: boolean
   source?: string
   validateRegex?: boolean
   onInsertedSemicolon?: ((position: number) => void)
@@ -71,6 +72,11 @@ type BindingKind =
   | 'catch'
   | 'import'
   | 'implicit'
+  | 'enum'
+  | 'namespace'
+  | 'type'
+  | 'interface'
+  | 'type-parameter'
 
 type ScopeKind =
   | 'module'
@@ -81,6 +87,9 @@ type ScopeKind =
   | 'switch'
   | 'catch'
   | 'class'
+  | 'type'
+  | 'enum'
+  | 'namespace'
 
 interface Reference {
   identifier: Node
@@ -90,6 +99,7 @@ interface Reference {
   binding: Binding | null
   read: boolean
   write: boolean
+  space: 'value' | 'type' | 'namespace' | 'any'
   readonly resolved: boolean
 }
 
@@ -118,12 +128,16 @@ interface Scope {
   parent: Scope | null
   children: Scope[]
   bindings: Binding[]
+  typeBindings: Binding[]
   references: Reference[]
   globals: Global[]
+  typeGlobals: Global[]
   readonly root: Scope
   readonly variableScope: Scope
   getBinding(name: string): Binding | undefined
   lookup(name: string): Binding | null
+  getTypeBinding(name: string): Binding | undefined
+  lookupType(name: string): Binding | null
   getReference(node: Node): Reference | null
 }
 
@@ -161,6 +175,7 @@ interface GraphOptions {
   external?: ExternalOption
   missing?: "throw" | "collect"
   commonjs?: boolean
+  typescript?: boolean
 }
 
 interface BundleOptions extends GraphOptions {
@@ -171,6 +186,7 @@ interface BundleOptions extends GraphOptions {
 
 interface MetricsOptions {
   functions?: boolean
+  typescript?: boolean
 }
 
 interface FunctionMetrics {
@@ -255,7 +271,7 @@ declare class AbstractSyntaxTree {
 
   static serialize(node: Node): any
 
-  static template(source: string, options?: TemplateOptions): Node | Node[]
+  static template(source: string, options?: TemplateOptions, parseOptions?: ParseOptions): Node | Node[]
 
   static program(body: Node[], options?: ParseOptions): Program
 

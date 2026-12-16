@@ -47,7 +47,9 @@ for (const [label, [source, expected]] of Object.entries(script)) {
 const modules = {
   "a bare import": ["import \"a\";"],
   "imports": ["import a from \"b\";\nimport * as c from \"d\";\nimport {e, f as g} from \"h\";\nimport i, {j} from \"k\";\nimport l, * as m from \"n\";"],
-  "an import with no names": ["import {} from \"a\";", "import \"a\";"],
+  "an import with no names": ["import {} from \"a\";"],
+  "an import with no names and attributes": ["import {} from \"a\" with {type: \"json\"};", "import {} from \"a\" with { type: \"json\" };"],
+  "a default import with no other names": ["import a, {} from \"b\";", "import a from \"b\";"],
   "import attributes with quoted names": ["import a from \"b\" with {\"type\": \"json\"};\nexport * from \"c\" with {\"d-e\": \"f\"};", "import a from \"b\" with { \"type\": \"json\" };\nexport * from \"c\" with { \"d-e\": \"f\" };"],
   "exported decorated classes": ["export @a class B {}\nexport default @c class {}"],
   "import phases": ["import source a from \"b\";\nimport defer * as c from \"d\";\nimport source from \"e\";\nimport defer from \"f\";"],
@@ -83,4 +85,17 @@ test("generate: writes a block and a class body that have no list", () => {
 test("generate: leaves out the semicolon after a field keyed by a function", () => {
   const key = { type: "FunctionExpression", params: [], body: { type: "BlockStatement", body: [] } }
   assert.strictEqual(generate({ type: "PropertyDefinition", computed: true, key, value: null }), "[function () {}]")
+})
+
+test("generate: keeps the braces of an import with no names only where they were written", () => {
+  assert.strictEqual(parse('import {} from "foo"').body[0].braces, true)
+  for (const source of ['import "foo"', 'import foo from "bar"', 'import foo, {} from "bar"', 'import { foo } from "bar"', 'import * as foo from "bar"']) {
+    assert.strictEqual("braces" in parse(source).body[0], false, source)
+  }
+  for (const options of [{}, { typescript: true }]) {
+    assert.strictEqual(generate(parse('import {} from "foo"', options)), 'import {} from "foo";\n')
+    assert.strictEqual(generate(parse('import "foo"', options)), 'import "foo";\n')
+    const source = 'import { /* bar */ } from "foo"'
+    assert.strictEqual(generate(parse(source, { ...options, whitespace: true })), source)
+  }
 })

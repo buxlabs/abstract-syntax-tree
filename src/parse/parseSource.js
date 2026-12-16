@@ -7,6 +7,7 @@ const { nextToken, skipHashBang } = require('./lexer')
 const { nextJSXToken, rescanJSXIdentifier, scanJSXAttributeValue } = require('./lexer/jsx')
 const { scanTemplateTail } = require('./lexer/template')
 const { Parser } = require('./Parser')
+const typescript = require('./typescript')
 const { createArrowHeadParsingScope, ScopeKind } = require('./Scope')
 const { descKeywordTable, KeywordDescTable, Token } = require('./token')
 
@@ -20,7 +21,7 @@ function parseSource (source, rawOptions = {}) {
 
   if (scope) {
     for (const name of parser.exportedBindings) {
-      if (!scope.hasVariable(name)) parser.report(Errors.UndeclaredExportedBinding, name)
+      if (!scope.hasVariable(name) && !parser.typescriptNames?.has(name)) parser.report(Errors.UndeclaredExportedBinding, name)
     }
   }
 
@@ -72,7 +73,7 @@ function parseModuleItem (parser, context, scope) {
       if (parser.leadingDecorators.decorators.length) {
         parser.report(Errors.InvalidLeadingDecorator)
       }
-      moduleItem = parseImportDeclaration(parser, context, scope)
+      moduleItem = (parser.typescript && typescript.parseImport(parser, context, scope)) || parseImportDeclaration(parser, context, scope)
       break
     default:
       moduleItem = parseStatementListItem(parser, context, scope, undefined, {}, Origin.TopLevel)
@@ -84,8 +85,13 @@ function parseModuleItem (parser, context, scope) {
 function parseStatementListItem (parser, context, scope, privateScope, labels, origin = Origin.None) {
   const start = parser.tokenStart
 
-  if (parser.leadingDecorators.decorators.length && parser.getToken() !== Token.ClassKeyword) {
+  if (parser.leadingDecorators.decorators.length && parser.getToken() !== Token.ClassKeyword && !(parser.typescript && typescript.isWord(parser, 'abstract'))) {
     parser.report(Errors.InvalidLeadingDecorator)
+  }
+
+  if (parser.typescript) {
+    const declaration = typescript.parseDeclaration(parser, context, scope, privateScope)
+    if (declaration !== null) return declaration
   }
 
   switch (parser.getToken()) {
@@ -102,7 +108,7 @@ function parseStatementListItem (parser, context, scope, privateScope, labels, o
       )
 
     case Token.Decorator:
-      if (!(parser.features & Features.Decorators)) {
+      if (!(parser.features & Features.Decorators) && !parser.typescript) {
         parser.report(Errors.UnexpectedToken, '@')
       }
     case Token.ClassKeyword:
@@ -356,9 +362,21 @@ function parseLabelledStatement (parser, context, scope, privateScope, labels, v
   )
 }
 
+function startsBinaryOperator (parser) {
+  return (parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp || (parser.typescript && typescript.isAssertion(parser))
+}
+
 function parseAsyncArrowOrAsyncFunctionDeclaration (parser, context, scope, privateScope, labels, allowAsyncFuncDecl, origin) {
   const { tokenValue, tokenStart: start } = parser
   const token = parser.getToken()
+
+  if (parser.typescript) {
+    let arrow = typescript.parseArrow(parser, context, privateScope, start)
+    if (arrow !== null) {
+      if (parser.getToken() === Token.Comma) arrow = parseSequenceExpression(parser, context, privateScope, 0, start, arrow)
+      return parseExpressionStatement(parser, context, arrow, start)
+    }
+  }
 
   let expr = parseIdentifier(parser, context)
 
@@ -728,6 +746,14 @@ function parseTryStatement (parser, context, scope, privateScope, labels) {
   )
 }
 
+function positionOf (node, parser) {
+  return {
+    index: node.start ?? node.range?.[0],
+    line: node.loc?.start.line,
+    column: node.loc?.start.column
+  }
+}
+
 function parseCatchBlock (parser, context, scope, privateScope, labels, start) {
   let param = null
 
@@ -743,6 +769,12 @@ function parseCatchBlock (parser, context, scope, privateScope, labels, start) {
         ? BindingKind.CatchPattern
         : BindingKind.CatchIdentifier
     )
+
+    if (parser.typescript && parser.getToken() === Token.Colon) {
+      const paramStart = parser.options.ranges || parser.options.loc ? positionOf(param, parser) : null
+      param.typeAnnotation = typescript.parseTypeAnnotation(parser, context)
+      if (paramStart) parser.finishNode(param, paramStart)
+    }
 
     if (parser.getToken() === Token.Comma) {
       parser.report(Errors.InvalidCatchParams)
@@ -1094,6 +1126,8 @@ function parseVariableDeclaration (parser, context, scope, privateScope, kind, o
 
   const id = parseBindingPattern(parser, context, scope, privateScope, kind, origin)
 
+  const definite = parser.typescript && typescript.parseVariableAnnotation(parser, context, id, tokenStart)
+
   if (parser.getToken() === Token.Assign) {
     nextToken(parser, context | Context.AllowRegExp)
     init = parseExpression(parser, context, privateScope, 1, 0, parser.tokenStart, origin)
@@ -1109,6 +1143,7 @@ function parseVariableDeclaration (parser, context, scope, privateScope, kind, o
     }
   } else if (
     (kind & BindingKind.Const || (token & Token.IsPatternStart) > 0) &&
+    !parser.typescriptAmbient &&
     !(origin & Origin.ForStatement && (parser.getToken() & Token.IsInOrOf) === Token.IsInOrOf)
   ) {
     parser.report(
@@ -1117,7 +1152,7 @@ function parseVariableDeclaration (parser, context, scope, privateScope, kind, o
     )
   }
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'VariableDeclarator',
       id,
@@ -1125,6 +1160,8 @@ function parseVariableDeclaration (parser, context, scope, privateScope, kind, o
     },
     tokenStart
   )
+  if (definite) node.definite = definite
+  return node
 }
 
 function parseForStatement (parser, context, scope, privateScope, labels) {
@@ -1564,6 +1601,7 @@ function parseImportDeclaration (parser, context, scope) {
   let source
   let sourceParsed = false
   let phase = null
+  let braces = false
 
   const { tokenStart } = parser
 
@@ -1698,6 +1736,7 @@ function parseImportDeclaration (parser, context, scope) {
           break
         case Token.LeftBrace:
           parseImportSpecifierOrNamedImports(parser, context, scope, specifiers)
+          braces = specifiers.length === 0
           break
         case Token.LeftParen:
           return parseImportCallDeclaration(parser, context, undefined, start)
@@ -1720,6 +1759,7 @@ function parseImportDeclaration (parser, context, scope) {
     attributes,
     ...(parser.features & Features.ImportDefer || parser.features & Features.ImportSource ? { phase } : null)
   }
+  if (braces) node.braces = true
 
   matchOrInsertSemicolon(parser, context | Context.AllowRegExp)
 
@@ -1761,8 +1801,10 @@ function parseImportSpecifierOrNamedImports (parser, context, scope, specifiers)
   nextToken(parser, context)
 
   while (parser.getToken() & Token.IsIdentifier || parser.getToken() === Token.StringLiteral) {
+    const start = parser.tokenStart
+    const typeOnly = parser.typescript && typescript.startsTypeSpecifier(parser, context)
+    if (typeOnly) nextToken(parser, context)
     let { tokenValue, tokenStart, currentLocation } = parser
-    const start = tokenStart
     const token = parser.getToken()
     const imported = parseModuleExportName(parser, context)
     let local
@@ -1789,16 +1831,16 @@ function parseImportSpecifierOrNamedImports (parser, context, scope, specifiers)
 
     scope?.addBlockName(tokenValue, BindingKind.Let, tokenStart, currentLocation)
 
-    specifiers.push(
-      parser.finishNode(
-        {
-          type: 'ImportSpecifier',
-          local,
-          imported
-        },
-        start
-      )
+    const specifier = parser.finishNode(
+      {
+        type: 'ImportSpecifier',
+        local,
+        imported
+      },
+      start
     )
+    if (typeOnly) specifier.importKind = 'type'
+    specifiers.push(specifier)
 
     if (parser.getToken() !== Token.RightBrace) consume(parser, context, Token.Comma)
   }
@@ -1853,6 +1895,11 @@ function parseImportCallDeclaration (parser, context, privateScope, start) {
 function parseExportDeclaration (parser, context, scope) {
   const start = parser.leadingDecorators.decorators.length ? parser.leadingDecorators.start : parser.tokenStart
 
+  if (parser.typescript) {
+    const node = typescript.parseExport(parser, context, scope, start)
+    if (node !== null) return node
+  }
+
   nextToken(parser, context | Context.AllowRegExp)
 
   const isDefaultExport = consumeOpt(parser, context | Context.AllowRegExp, Token.DefaultKeyword)
@@ -1883,7 +1930,7 @@ function parseExportDeclaration (parser, context, scope) {
         break
       }
       case Token.Decorator:
-        if (!(parser.features & Features.Decorators)) {
+        if (!(parser.features & Features.Decorators) && !parser.typescript) {
           parser.report(Errors.UnexpectedToken, '@')
         }
       case Token.ClassKeyword:
@@ -2010,7 +2057,10 @@ function parseExportDeclaration (parser, context, scope) {
       let hasLiteralLocal = 0
 
       while (parser.getToken() & Token.IsIdentifier || parser.getToken() === Token.StringLiteral) {
-        const { tokenStart, tokenValue } = parser
+        const specifierStart = parser.tokenStart
+        const typeOnly = parser.typescript && typescript.startsTypeSpecifier(parser, context)
+        if (typeOnly) nextToken(parser, context)
+        const { tokenValue } = parser
         const local = parseModuleExportName(parser, context)
         if (local.type === 'Literal') {
           hasLiteralLocal = 1
@@ -2030,22 +2080,22 @@ function parseExportDeclaration (parser, context, scope) {
           exported = parseModuleExportName(parser, context)
         } else {
           if (scope) {
-            tmpExportedNames.push(parser.tokenValue)
-            tmpExportedBindings.push(parser.tokenValue)
+            tmpExportedNames.push(tokenValue)
+            if (!typeOnly) tmpExportedBindings.push(tokenValue)
           }
           exported = local.type === 'Literal' ? parser.cloneStringLiteral(local) : parser.cloneIdentifier(local)
         }
 
-        specifiers.push(
-          parser.finishNode(
-            {
-              type: 'ExportSpecifier',
-              local,
-              exported
-            },
-            tokenStart
-          )
+        const specifier = parser.finishNode(
+          {
+            type: 'ExportSpecifier',
+            local,
+            exported
+          },
+          specifierStart
         )
+        if (typeOnly) specifier.exportKind = 'type'
+        specifiers.push(specifier)
 
         if (parser.getToken() !== Token.RightBrace) consume(parser, context, Token.Comma)
       }
@@ -2079,7 +2129,7 @@ function parseExportDeclaration (parser, context, scope) {
     }
 
     case Token.Decorator:
-      if (!(parser.features & Features.Decorators)) {
+      if (!(parser.features & Features.Decorators) && !parser.typescript) {
         parser.report(Errors.UnexpectedToken, '@')
       }
     case Token.ClassKeyword:
@@ -2221,6 +2271,8 @@ function parseAssignmentExpression (parser, context, privateScope, inGroup, isPa
 
   if ((token & Token.IsBinaryOp) === Token.IsBinaryOp) {
     left = parseBinaryExpression(parser, context, privateScope, inGroup, start, 4, token, left)
+  } else if (parser.typescript && typescript.isAssertion(parser)) {
+    return parseAssertedAssignment(parser, context, privateScope, inGroup, isPattern, start, left)
   }
 
   if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -2258,7 +2310,20 @@ function parseAssignmentExpressionOrPattern (parser, context, privateScope, inGr
   return left
 }
 
+function parseAssertedAssignment (parser, context, privateScope, inGroup, isPattern, start, expression) {
+  let left = parseBinaryExpression(parser, context, privateScope, inGroup, start, 4, parser.getToken(), expression)
+  if (!(parser.assignable & AssignmentTargetKind.Invalid) && (parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
+    return parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, start, left)
+  }
+  if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
+    left = parseConditionalExpression(parser, context, privateScope, left, start)
+  }
+  return left
+}
+
 function parseConditionalExpression (parser, context, privateScope, test, start) {
+  const outerConsequent = parser.typescriptConsequent
+  parser.typescriptConsequent = parser.typescript
   const consequent = parseExpression(
     parser,
     (context | Context.DisallowIn) ^ Context.DisallowIn,
@@ -2267,6 +2332,7 @@ function parseConditionalExpression (parser, context, privateScope, test, start)
     0,
     parser.tokenStart
   )
+  parser.typescriptConsequent = outerConsequent
   consume(parser, context | Context.AllowRegExp, Token.Colon)
   parser.assignable = AssignmentTargetKind.Simple
   const alternate = parseExpression(parser, context, privateScope, 1, 0, parser.tokenStart)
@@ -2292,10 +2358,19 @@ function parseBinaryExpression (parser, context, privateScope, inGroup, start, m
   let t
   let precedence
 
+  const operandAssignable = parser.assignable
   parser.assignable = AssignmentTargetKind.Invalid
+  let onlyAssertions = parser.typescript
 
-  while (parser.getToken() & Token.IsBinaryOp) {
+  for (;;) {
     t = parser.getToken()
+    if (parser.typescript && typescript.isAssertion(parser)) {
+      if ((8 << Token.PrecedenceStart) <= minPrecedence) break
+      left = typescript.parseAssertion(parser, context, left, start)
+      if (onlyAssertions) parser.assignable = operandAssignable
+      continue
+    }
+    if (!(t & Token.IsBinaryOp)) break
     precedence = t & Token.Precedence
 
     if ((t & Token.IsLogical && operator & Token.IsCoalesce) || (operator & Token.IsLogical && t & Token.IsCoalesce)) {
@@ -2305,6 +2380,8 @@ function parseBinaryExpression (parser, context, privateScope, inGroup, start, m
     if (precedence + (((t === Token.Exponentiation)) << 8) - (((bit === t)) << 12) <= minPrecedence)
       break
     nextToken(parser, context | Context.AllowRegExp)
+    onlyAssertions = false
+    parser.assignable = AssignmentTargetKind.Invalid
 
     left = parser.finishNode(
       {
@@ -2645,7 +2722,19 @@ function parseUpdateExpression (parser, context, expr, start) {
     start
   )
 }
+function parseTypeSuffixes (parser, context, privateScope, expression, inGroup, start) {
+  let result = expression
+  while (typescript.startsSuffix(parser)) {
+    const suffixed = typescript.parseSuffix(parser, context, privateScope, result, inGroup, start)
+    if (suffixed === null) break
+    result = suffixed
+  }
+  return result
+}
+
 function parseMemberOrUpdateExpression (parser, context, privateScope, expr, inGroup, inChain, start) {
+  if (parser.typescript) expr = parseTypeSuffixes(parser, context, privateScope, expr, inGroup, start)
+
   if ((parser.getToken() & Token.IsUpdateOp) === Token.IsUpdateOp && (parser.flags & Flags.NewLine) === 0) {
     expr = parseUpdateExpression(parser, context, expr, start)
   } else if ((parser.getToken() & Token.IsMemberOrCallExpression) === Token.IsMemberOrCallExpression) {
@@ -2802,6 +2891,11 @@ function parseMemberOrUpdateExpression (parser, context, privateScope, expr, inG
 function parseOptionalChain (parser, context, privateScope, expr, start) {
   let restoreHasOptionalChaining = false
   let node
+  let typeArguments = null
+  if (parser.typescript && typescript.isOpeningAngle(parser)) {
+    typeArguments = typescript.parseTypeArguments(parser, context)
+    if (parser.getToken() !== Token.LeftParen) parser.report(Errors.ExpectedToken, '(')
+  }
   if (parser.getToken() === Token.LeftBracket || parser.getToken() === Token.LeftParen) {
     if ((parser.flags & Flags.HasOptionalChaining) === Flags.HasOptionalChaining) {
       restoreHasOptionalChaining = true
@@ -2833,6 +2927,7 @@ function parseOptionalChain (parser, context, privateScope, expr, start) {
       {
         type: 'CallExpression',
         callee: expr,
+        ...(typeArguments ? { typeArguments } : null),
         arguments: args,
         optional: true
       },
@@ -2902,6 +2997,11 @@ function parseUpdateExpressionPrefixed (parser, context, privateScope, inNew, is
 }
 
 function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign, inGroup, isLHS, start, origin = Origin.None, allowPrivateId = 0) {
+  if (parser.typescript) {
+    const expression = typescript.parsePrimary(parser, context, privateScope, start)
+    if (expression !== null) return expression
+  }
+
   if ((parser.getToken() & Token.IsIdentifier) === Token.IsIdentifier) {
     switch (parser.getToken()) {
       case Token.AwaitKeyword:
@@ -2997,7 +3097,7 @@ function parsePrimaryExpression (parser, context, privateScope, inNew, canAssign
     case Token.RegularExpression:
       return parseRegExpLiteral(parser, context)
     case Token.Decorator:
-      if (!(parser.features & Features.Decorators)) {
+      if (!(parser.features & Features.Decorators) && !parser.typescript) {
         parser.report(Errors.UnexpectedToken, '@')
       }
     case Token.ClassKeyword:
@@ -3335,6 +3435,9 @@ function parseArguments (parser, context, privateScope, inGroup) {
     return args
   }
 
+  const outerConsequent = parser.typescriptConsequent
+  parser.typescriptConsequent = false
+
   while (parser.getToken() !== Token.RightParen) {
     if (parser.getToken() === Token.Ellipsis) {
       args.push(parseSpreadElement(parser, context, privateScope))
@@ -3349,6 +3452,7 @@ function parseArguments (parser, context, privateScope, inGroup) {
     if (parser.getToken() === Token.RightParen) break
   }
 
+  parser.typescriptConsequent = outerConsequent
   consume(parser, context, Token.RightParen)
 
   return args
@@ -3459,6 +3563,11 @@ function parseFunctionDeclaration (parser, context, scope, privateScope, flags, 
     }
   }
 
+  let typeParameters = null
+  if (parser.typescript && parser.getToken() === Token.LessThan) {
+    typeParameters = typescript.parseTypeParameters(parser, context)
+  }
+
   {
     const modifierFlags =
       Context.SuperProperty |
@@ -3487,6 +3596,27 @@ function parseFunctionDeclaration (parser, context, scope, privateScope, flags, 
     BindingKind.ArgumentList
   )
 
+  let returnType = null
+  if (parser.typescript) {
+    returnType = typescript.parseOptionalReturnType(parser, context)
+    if (parser.getToken() !== Token.LeftBrace) {
+      matchOrInsertSemicolon(parser, context | Context.AllowRegExp)
+      const node = parser.finishNode(
+        {
+          type: 'TSDeclareFunction',
+          id,
+          params,
+          async: isAsync === 1,
+          generator: isGenerator === 1
+        },
+        start
+      )
+      if (typeParameters) node.typeParameters = typeParameters
+      if (returnType) node.returnType = returnType
+      return node
+    }
+  }
+
   const modifierFlags = Context.InGlobal | Context.InSwitch | Context.InIteration | Context.InStaticBlock
 
   const body = parseFunctionBody(
@@ -3499,7 +3629,7 @@ function parseFunctionDeclaration (parser, context, scope, privateScope, flags, 
     Origin.Declaration
   )
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'FunctionDeclaration',
       id,
@@ -3510,6 +3640,9 @@ function parseFunctionDeclaration (parser, context, scope, privateScope, flags, 
     },
     start
   )
+  if (typeParameters) node.typeParameters = typeParameters
+  if (returnType) node.returnType = returnType
+  return node
 }
 
 function parseFunctionExpression (parser, context, privateScope, isAsync, inGroup, start) {
@@ -3544,6 +3677,11 @@ function parseFunctionExpression (parser, context, privateScope, isAsync, inGrou
     id = parseIdentifier(parser, context)
   }
 
+  let typeParameters = null
+  if (parser.typescript && parser.getToken() === Token.LessThan) {
+    typeParameters = typescript.parseTypeParameters(parser, context)
+  }
+
   context =
     ((context | modifierFlags) ^ modifierFlags) |
     Context.AllowNewTarget |
@@ -3561,6 +3699,8 @@ function parseFunctionExpression (parser, context, privateScope, isAsync, inGrou
     BindingKind.ArgumentList
   )
 
+  const returnType = parser.typescript ? typescript.parseOptionalReturnType(parser, context) : null
+
   const body = parseFunctionBody(
     parser,
     (context & ~(Context.DisallowIn | Context.InSwitch | Context.InGlobal | Context.InIteration | Context.InClass)) |
@@ -3573,7 +3713,7 @@ function parseFunctionExpression (parser, context, privateScope, isAsync, inGrou
   )
 
   parser.assignable = AssignmentTargetKind.Invalid
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'FunctionExpression',
       id,
@@ -3584,6 +3724,9 @@ function parseFunctionExpression (parser, context, privateScope, isAsync, inGrou
     },
     start
   )
+  if (typeParameters) node.typeParameters = typeParameters
+  if (returnType) node.returnType = returnType
+  return node
 }
 
 function parseArrayLiteral (parser, context, privateScope, skipInitializer, inGroup) {
@@ -3918,7 +4061,7 @@ function parseSpreadOrRestElement (parser, context, scope, privateScope, closing
         if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
         argument = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, argument)
       } else {
-        if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+        if (startsBinaryOperator(parser)) {
           argument = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, argument)
         }
         if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -4045,6 +4188,11 @@ function parseMethodDefinition (parser, context, privateScope, kind, inGroup, st
 
   let scope = parser.createScopeIfLexical(ScopeKind.FunctionParams)
 
+  let typeParameters = null
+  if (parser.typescript && parser.getToken() === Token.LessThan) {
+    typeParameters = typescript.parseTypeParameters(parser, context)
+  }
+
   const params = parseMethodFormals(
     parser,
     (context | Context.InArgumentList) & ~Context.InStaticBlock,
@@ -4056,6 +4204,28 @@ function parseMethodDefinition (parser, context, privateScope, kind, inGroup, st
   )
 
   scope = scope?.createChildScope(ScopeKind.FunctionBody)
+
+  let returnType = null
+  if (parser.typescript) {
+    returnType = typescript.parseOptionalReturnType(parser, context)
+    if (context & Context.InClass && parser.getToken() !== Token.LeftBrace) {
+      if (kind & PropertyKind.Constructor) parser.flags &= ~Flags.HasConstructor
+      const node = parser.finishNode(
+        {
+          type: 'TSEmptyBodyFunctionExpression',
+          params,
+          body: null,
+          async: (kind & PropertyKind.Async) > 0,
+          generator: (kind & PropertyKind.Generator) > 0,
+          id: null
+        },
+        start
+      )
+      if (typeParameters) node.typeParameters = typeParameters
+      if (returnType) node.returnType = returnType
+      return node
+    }
+  }
 
   const body = parseFunctionBody(
     parser,
@@ -4069,7 +4239,7 @@ function parseMethodDefinition (parser, context, privateScope, kind, inGroup, st
     scope?.parent
   )
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'FunctionExpression',
       params,
@@ -4080,6 +4250,9 @@ function parseMethodDefinition (parser, context, privateScope, kind, inGroup, st
     },
     start
   )
+  if (typeParameters) node.typeParameters = typeParameters
+  if (returnType) node.returnType = returnType
+  return node
 }
 
 function parseObjectLiteral (parser, context, privateScope, skipInitializer, inGroup) {
@@ -4250,7 +4423,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
               value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
             } else {
               destructible |= DestructuringKind.CannotDestruct
-              if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+              if (startsBinaryOperator(parser)) {
                 value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
               }
               if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -4321,7 +4494,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
                   value
                 )
               } else {
-                if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+                if (startsBinaryOperator(parser)) {
                   value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
                 }
                 if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -4395,7 +4568,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
           key = parseIdentifier(parser, context)
 
           value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if (parser.getToken() === Token.LeftParen) {
+        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
           destructible |= DestructuringKind.CannotDestruct
           state |= PropertyKind.Method
           value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
@@ -4555,7 +4728,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
                   value
                 )
               } else {
-                if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+                if (startsBinaryOperator(parser)) {
                   value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
                 }
                 if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -4601,7 +4774,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
               }
             }
           }
-        } else if (parser.getToken() === Token.LeftParen) {
+        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
           state |= PropertyKind.Method
           value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
           destructible = DestructuringKind.CannotDestruct
@@ -4733,7 +4906,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
                   value
                 )
               } else {
-                if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+                if (startsBinaryOperator(parser)) {
                   value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
                 }
                 if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -4777,7 +4950,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
               }
             }
           }
-        } else if (parser.getToken() === Token.LeftParen) {
+        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
           state |= PropertyKind.Method
 
           value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
@@ -4798,7 +4971,7 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
 
           state |= PropertyKind.Method
 
-          if (parser.getToken() === Token.LeftParen) {
+          if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
             destructible |= DestructuringKind.CannotDestruct
             value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
           } else {
@@ -4886,6 +5059,8 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
 }
 
 function parseMethodFormals (parser, context, scope, privateScope, kind, type, inGroup) {
+  if (parser.typescript) return typescript.parseParameters(parser, context, scope, privateScope, type, inGroup)
+
   consume(parser, context, Token.LeftParen)
 
   const params = []
@@ -5410,6 +5585,8 @@ function parseArrowFunctionExpression (parser, context, scope, privateScope, par
 }
 
 function parseFormalParametersOrFormalList (parser, context, scope, privateScope, inGroup, kind) {
+  if (parser.typescript) return typescript.parseParameters(parser, context, scope, privateScope, kind | BindingKind.ArgumentList, inGroup)
+
   consume(parser, context, Token.LeftParen)
 
   parser.flags =
@@ -5598,9 +5775,11 @@ function parseNewExpression (parser, context, privateScope, inGroup) {
 
   if (parser.getToken() === Token.QuestionMarkPeriod) parser.report(Errors.OptionalChainingNoNew)
 
+  const typeArguments = parser.typescript ? typescript.tryTypeArguments(parser, context) : null
+
   parser.assignable = AssignmentTargetKind.Invalid
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'NewExpression',
       callee,
@@ -5608,6 +5787,8 @@ function parseNewExpression (parser, context, privateScope, inGroup) {
     },
     start
   )
+  if (typeArguments) node.typeArguments = typeArguments
+  return node
 }
 
 function parseMetaProperty (parser, context, meta, start) {
@@ -5746,7 +5927,7 @@ function parseAsyncArrowOrCallExpression (parser, context, privateScope, callee,
 
         destructible |= DestructuringKind.CannotDestruct
 
-        if ((parser.getToken() & Token.IsBinaryOp) === Token.IsBinaryOp) {
+        if (startsBinaryOperator(parser)) {
           expr = parseBinaryExpression(parser, context, privateScope, 1, start, 4, token, expr)
         }
         if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
@@ -5893,7 +6074,7 @@ function parseClassDeclaration (parser, context, scope, privateScope, flags) {
 
   const { tokenValue, tokenStart, currentLocation } = parser
 
-  if (parser.getToken() & Token.Keyword && parser.getToken() !== Token.ExtendsKeyword) {
+  if (parser.getToken() & Token.Keyword && parser.getToken() !== Token.ExtendsKeyword && !(parser.typescript && typescript.isWord(parser, 'implements'))) {
     if (isStrictReservedWord(parser, context, parser.getToken())) {
       parser.report(Errors.UnexpectedStrictReserved)
     }
@@ -5912,10 +6093,11 @@ function parseClassDeclaration (parser, context, scope, privateScope, flags) {
       }
     }
 
-    id = parseIdentifier(parser, context)
+    if (!(parser.typescript && typescript.isWord(parser, 'implements'))) id = parseIdentifier(parser, context)
   } else {
     if ((flags & HoistedClassFlags.Hoisted) === 0) parser.report(Errors.DeclNoName, 'Class')
   }
+  const typeParameters = parser.typescript ? typescript.parseClassTypeParameters(parser, context) : null
   let inheritedContext = context
 
   if (consumeOpt(parser, context | Context.AllowRegExp, Token.ExtendsKeyword)) {
@@ -5924,6 +6106,8 @@ function parseClassDeclaration (parser, context, scope, privateScope, flags) {
   } else {
     inheritedContext = (inheritedContext | Context.SuperCall) ^ Context.SuperCall
   }
+
+  const heritage = parser.typescript ? typescript.parseClassHeritage(parser, context, { superClass }) : null
 
   const body = parseClassBody(
     parser,
@@ -5936,16 +6120,21 @@ function parseClassDeclaration (parser, context, scope, privateScope, flags) {
     Origin.Declaration
   )
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'ClassDeclaration',
       id,
       superClass,
       body,
-      ...(parser.features & Features.Decorators ? { decorators } : null)
+      ...(parser.features & Features.Decorators || decorators.length ? { decorators } : null)
     },
     start
   )
+  if (parser.typescript) {
+    Object.assign(node, heritage)
+    if (typeParameters) node.typeParameters = typeParameters
+  }
+  return node
 }
 
 function parseClassExpression (parser, context, privateScope, inGroup, start) {
@@ -5958,7 +6147,7 @@ function parseClassExpression (parser, context, privateScope, inGroup, start) {
 
   consume(parser, context, Token.ClassKeyword)
 
-  if (parser.getToken() & Token.Keyword && parser.getToken() !== Token.ExtendsKeyword) {
+  if (parser.getToken() & Token.Keyword && parser.getToken() !== Token.ExtendsKeyword && !(parser.typescript && typescript.isWord(parser, 'implements'))) {
     if (isStrictReservedWord(parser, context, parser.getToken())) parser.report(Errors.UnexpectedStrictReserved)
     if ((parser.getToken() & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
       parser.report(Errors.StrictEvalArguments)
@@ -5967,6 +6156,7 @@ function parseClassExpression (parser, context, privateScope, inGroup, start) {
     id = parseIdentifier(parser, context)
   }
 
+  const typeParameters = parser.typescript ? typescript.parseClassTypeParameters(parser, context) : null
   let inheritedContext = context
 
   if (consumeOpt(parser, context | Context.AllowRegExp, Token.ExtendsKeyword)) {
@@ -5976,26 +6166,33 @@ function parseClassExpression (parser, context, privateScope, inGroup, start) {
     inheritedContext = (inheritedContext | Context.SuperCall) ^ Context.SuperCall
   }
 
+  const heritage = parser.typescript ? typescript.parseClassHeritage(parser, context, { superClass }) : null
+
   const body = parseClassBody(parser, inheritedContext, context, void 0, privateScope, BindingKind.Empty, inGroup)
 
   parser.assignable = AssignmentTargetKind.Invalid
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'ClassExpression',
       id,
       superClass,
       body,
-      ...(parser.features & Features.Decorators ? { decorators } : null)
+      ...(parser.features & Features.Decorators || decorators.length ? { decorators } : null)
     },
     start
   )
+  if (parser.typescript) {
+    Object.assign(node, heritage)
+    if (typeParameters) node.typeParameters = typeParameters
+  }
+  return node
 }
 
 function parseDecorators (parser, context, privateScope) {
   const list = []
 
-  if (parser.features & Features.Decorators) {
+  if (parser.features & Features.Decorators || parser.typescript) {
     while (parser.getToken() === Token.Decorator) {
       list.push(parseDecorator(parser, context, privateScope))
     }
@@ -6049,6 +6246,11 @@ function parseDecorator (parser, context, privateScope) {
 
     expression = memberExpression
 
+    const typeArguments = parser.typescript && typescript.isOpeningAngle(parser) ? typescript.parseTypeArguments(parser, context) : null
+    if (typeArguments && parser.getToken() !== Token.LeftParen) {
+      expression = parser.finishNode({ type: 'TSInstantiationExpression', expression, typeArguments }, expressionStart)
+    }
+
     if (parser.getToken() === Token.LeftParen) {
       const args = parseArguments(parser, context, privateScope, 0)
 
@@ -6056,6 +6258,7 @@ function parseDecorator (parser, context, privateScope) {
         {
           type: 'CallExpression',
           callee: memberExpression,
+          ...(typeArguments ? { typeArguments } : null),
           arguments: args,
           optional: false
         },
@@ -6093,7 +6296,7 @@ function parseClassBody (parser, context, inheritedContext, scope, parentScope, 
     const decoratorStart = parser.tokenStart
     const decorators = parseDecorators(parser, context, privateScope)
 
-    if (decorators.length > 0 && parser.tokenValue === 'constructor') {
+    if (decorators.length > 0 && parser.tokenValue === 'constructor' && !parser.typescript) {
       parser.report(Errors.GeneratorConstructor)
     }
 
@@ -6103,19 +6306,11 @@ function parseClassBody (parser, context, inheritedContext, scope, parentScope, 
       if (decorators.length > 0) parser.report(Errors.InvalidDecoratorSemicolon)
       continue
     }
+    const elementStart = decorators.length > 0 ? decoratorStart : parser.tokenStart
     body.push(
-      parseClassElementList(
-        parser,
-        context,
-        scope,
-        privateScope,
-        inheritedContext,
-        kind,
-        decorators,
-        0,
-        inGroup,
-        decorators.length > 0 ? decoratorStart : parser.tokenStart
-      )
+      parser.typescript
+        ? typescript.parseClassMember(parser, context, scope, privateScope, inheritedContext, decorators, inGroup, elementStart)
+        : parseClassElementList(parser, context, scope, privateScope, inheritedContext, kind, decorators, 0, inGroup, elementStart)
     )
   }
   consume(parser, origin & Origin.Declaration ? context | Context.AllowRegExp : context, Token.RightBrace)
@@ -6641,6 +6836,7 @@ function parseJSXOpeningElementOrSelfCloseElement (parser, context, privateScope
     parser.report(Errors.Unexpected)
 
   const tagName = parseJSXElementName(parser, context)
+  const typeArguments = parser.typescript && typescript.isOpeningAngle(parser) ? typescript.parseTypeArguments(parser, context, context | Context.InJSXTag) : null
   const attributes = parseJSXAttributes(parser, context, privateScope)
   const selfClosing = parser.getToken() === Token.Divide
 
@@ -6656,7 +6852,7 @@ function parseJSXOpeningElementOrSelfCloseElement (parser, context, privateScope
     nextToken(parser, context)
   }
 
-  return parser.finishNode(
+  const node = parser.finishNode(
     {
       type: 'JSXOpeningElement',
       name: tagName,
@@ -6665,6 +6861,8 @@ function parseJSXOpeningElementOrSelfCloseElement (parser, context, privateScope
     },
     start
   )
+  if (typeArguments) node.typeArguments = typeArguments
+  return node
 }
 
 function parseJSXElementName (parser, context) {
@@ -6864,6 +7062,32 @@ function parseJSXIdentifier (parser, context) {
     start
   )
 }
+
+typescript.install({
+  parseArguments,
+  parseArrowFunctionExpression,
+  parseBindingPattern,
+  parseClassDeclaration,
+  parseComputedPropertyName,
+  parseDecorators,
+  parseExpression,
+  parseIdentifier,
+  parseImportAttributes,
+  parseImportNamespaceSpecifier,
+  parseImportSpecifierOrNamedImports,
+  parseLeftHandSideExpression,
+  parseLiteral,
+  parseMethodDefinition,
+  parseModuleItem,
+  parsePrimaryExpression,
+  parsePrivateIdentifier,
+  parsePropertyDefinition,
+  parseStatementListItem,
+  parseStaticBlock,
+  parseTemplate,
+  parseTemplateElement,
+  parseTemplateLiteral
+})
 
 module.exports = {
   parseSource

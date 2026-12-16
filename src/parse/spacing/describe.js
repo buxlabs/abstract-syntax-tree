@@ -1,4 +1,4 @@
-const { listsAlwaysNamed, isSeparated, nameOfToken, nameOfChild } = require('../../spacing/names')
+const { listsAlwaysNamed, isSeparated, nameOfToken, nameOfChild, separatorOf } = require('../../spacing/names')
 
 const listsNamedByTokens = {
   NewExpression: { '(': 'arguments' },
@@ -30,7 +30,7 @@ function describe (node, parts, sectionBefore) {
     }
     listOf(part.key).push(entry)
     open = isSeparated(type, part.key) ? entry : null
-    embedded = type === 'TemplateLiteral' ? entry : null
+    embedded = type === 'TemplateLiteral' || (type === 'TSTemplateLiteralType' && part.key === 'types') ? entry : null
   }
 
   function addToken (part, index) {
@@ -40,13 +40,15 @@ function describe (node, parts, sectionBefore) {
     if (embedded !== null) {
       embedded.after = sectionBefore(index)
       embedded = null
-    } else if (text === ',' && open !== null) {
+    } else if (text === separatorOf(type) && open !== null) {
       open.after = sectionBefore(index)
     } else if (text === ',' && isArray(type)) {
       spacing.elements.push({ before: sectionBefore(index), after: [] })
     } else if (text === ';' && type === 'ClassBody') {
       semicolons.push(sectionBefore(index))
-    } else if (index > 0 && type !== 'TemplateLiteral') {
+    } else if (index === 0 && text === separatorOf(type)) {
+      spacing.beforeOperator = []
+    } else if (index > 0 && type !== 'TemplateLiteral' && type !== 'TSTemplateLiteralType') {
       if (text === '}' && semicolons.length > 0) spacing.beforeSemicolons = semicolons
       const next = parts[index + 1]?.text
       spacing[`before${nameOfToken(type, text, seen, next)}`] = sectionBefore(index)

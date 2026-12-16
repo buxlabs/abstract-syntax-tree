@@ -2,7 +2,21 @@ const RELATIVE = /^\.\.?\//
 const ABSOLUTE = /^\//
 const SCHEME = /^[a-zA-Z][a-zA-Z\d+\-.]*:/
 
-const EXTENSIONS = ['', '.js', '.mjs']
+const EXTENSIONS = ['', '.js', '.mjs', '.ts', '.tsx', '.mts', '.cts']
+
+const SOURCES_OF_EXTENSIONS = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts']
+}
+
+function sourcesOf (path) {
+  const match = /\.[cm]?jsx?$/.exec(path)
+  if (!match) return []
+  const stem = path.slice(0, match.index)
+  return (SOURCES_OF_EXTENSIONS[match[0]] || []).map((extension) => stem + extension)
+}
 
 function dirname (id) {
   const index = id.lastIndexOf('/')
@@ -32,6 +46,7 @@ function candidates (specifier, importer) {
     for (const extension of EXTENSIONS) result.push(path + extension)
     for (const extension of EXTENSIONS) result.push(path + '/index' + extension)
   }
+  for (const path of paths) result.push(...sourcesOf(path))
   return result
 }
 
@@ -69,3 +84,4 @@ module.exports = function resolve (specifier, importer, options, has) {
 
 module.exports.normalize = normalize
 module.exports.dirname = dirname
+module.exports.sourcesOf = sourcesOf

@@ -67,6 +67,8 @@ class Scope {
   addBlockName (name, kind, tokenStart, tokenEnd) {
     const value = this.variableBindings.get(name)
 
+    if (this.parser.typescript && value & kind & BindingKind.FunctionLexical) return
+
     if (value && (value & BindingKind.Empty) === 0) {
       if (kind & BindingKind.ArgumentList) {
         this.recordScopeError(Errors.DuplicateBinding, tokenStart, tokenEnd, name)

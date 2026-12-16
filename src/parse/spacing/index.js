@@ -19,6 +19,10 @@ const typesWithoutSpacing = new Set([
   'JSXEmptyExpression'
 ])
 
+function hasTypeSyntax (node) {
+  return node.type === 'Identifier' && (node.typeAnnotation !== undefined || node.optional === true || node.decorators !== undefined)
+}
+
 function isNode (value) {
   return value !== null && typeof value === 'object' && typeof value.type === 'string'
 }
@@ -53,9 +57,9 @@ function createTokenFinder (tokens) {
 
 function attachRawText (node, source) {
   const text = source.slice(node.start, node.end)
-  if (node.type === 'Identifier' && text !== node.name) node.raw = text
+  if (node.type === 'Identifier' && text !== node.name && !hasTypeSyntax(node)) node.raw = text
   if (node.type === 'PrivateIdentifier' && text !== `#${node.name}`) node.raw = text
-  if (node.type === 'TemplateElement' && text.includes('\r')) node.raw = text
+  if ((node.type === 'TemplateElement' || node.type === 'JSXText') && text.includes('\r')) node.raw = text
 }
 
 function attachSpacing (tree, source, tokens, options) {
@@ -95,7 +99,7 @@ function attachSpacing (tree, source, tokens, options) {
 
   function visit (node) {
     const children = childrenOf(node)
-    if (!typesWithoutSpacing.has(node.type)) {
+    if (!typesWithoutSpacing.has(node.type) || hasTypeSyntax(node)) {
       const parts = partsOf(node, children)
       const sectionBefore = (index) => {
         const start = index === 0 ? node.start : parts[index - 1].end

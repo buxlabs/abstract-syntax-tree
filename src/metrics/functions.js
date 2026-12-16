@@ -5,6 +5,8 @@ const depth = require('./depth')
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 
+const ASSERTIONS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion'])
+
 function keyName (key, computed) {
   if (key.type === 'PrivateIdentifier') return '#' + key.name
   if (!computed && key.type === 'Identifier') return key.name
@@ -50,7 +52,8 @@ module.exports = function functions (tree) {
     }
     if (node.type === 'StaticBlock') boundaries.add(node)
     if (node.type === 'PropertyDefinition' && node.value) boundaries.add(node.value)
-    for (const child of children(node)) collect(child, node)
+    const holder = ASSERTIONS.has(node.type) ? parent : node
+    for (const child of children(node)) collect(child, holder)
   }
 
   collect(tree, null)

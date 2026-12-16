@@ -22,6 +22,7 @@ function names (modules) {
   const all = new Set()
   for (const module of modules) {
     for (const global of module.scope.globals) reserved.add(global.name)
+    for (const global of module.scope.typeGlobals) reserved.add(global.name)
     walk(module.tree, (node) => {
       if (node.type === 'Identifier') all.add(node.name)
     })

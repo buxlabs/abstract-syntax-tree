@@ -12,7 +12,8 @@ function specifiers (module) {
         node,
         specifier,
         binding: module.scope.getBinding(specifier.local.name),
-        source: node.source.value
+        source: node.source.value,
+        typeOnly: node.importKind === 'type' || specifier.importKind === 'type'
       })
     }
   }
@@ -46,7 +47,7 @@ function clear (module, references, to, context) {
   for (const reference of references) {
     let current = reference.scope
     while (current && current !== module.scope) {
-      const existing = current.getBinding(to)
+      const existing = current.getBinding(to) || current.getTypeBinding(to)
       if (existing) conflicts.add(existing)
       current = current.parent
     }
@@ -73,9 +74,9 @@ function redirect (module, binding, to, context) {
   module.finals.set(binding.name, to)
 }
 
-function external (source, specifier, name, context, phase = null) {
+function external (source, specifier, name, context, phase = null, typeOnly = false) {
   const { used, all, externals, prologue } = context
-  const key = JSON.stringify([phase, imported(specifier)])
+  const key = JSON.stringify(typeOnly ? [phase, imported(specifier), 'type'] : [phase, imported(specifier)])
   let registry = externals.get(source)
   if (!registry) {
     registry = new Map()
@@ -85,7 +86,7 @@ function external (source, specifier, name, context, phase = null) {
   if (local === undefined) {
     local = allocate(name, used, all)
     registry.set(key, local)
-    prologue.push({ source, specifier, local, phase })
+    prologue.push({ source, specifier, local, phase, typeOnly })
   }
   return local
 }
@@ -99,7 +100,8 @@ function declare (module, context) {
   const { used, all } = context
   module.links = specifiers(module)
   const skip = new Set(module.links.map((item) => item.binding))
-  for (const binding of module.scope.bindings) {
+  const types = module.scope.typeBindings.filter((binding) => !module.scope.getBinding(binding.name))
+  for (const binding of [...module.scope.bindings, ...types]) {
     if (skip.has(binding) || binding.kind === 'implicit') continue
     move(module, binding, allocate(binding.name, used, all), context)
   }
@@ -110,8 +112,8 @@ function connect (module, context) {
   const { used, all, modules, options } = context
 
   const lookup = (from, source) => {
-    const dependency = from.dependencies.find((item) => item.specifier === source)
-    return dependency && dependency.id ? modules.get(dependency.id) : null
+    const dependency = from.dependencies.find((item) => item.specifier === source && item.id)
+    return dependency ? modules.get(dependency.id) : null
   }
 
   const final = (result, exported, source, local) => {
@@ -134,10 +136,11 @@ function connect (module, context) {
   }
 
   for (const item of module.links) {
-    const dependency = module.dependencies.find((entry) => entry.specifier === item.source)
+    const candidates = module.dependencies.filter((entry) => entry.specifier === item.source)
+    const dependency = candidates.find((entry) => entry.id) || candidates[0]
 
     if (!dependency.id) {
-      const local = external(item.source, item.specifier, item.binding.name, context, item.node.phase)
+      const local = external(item.source, item.specifier, item.binding.name, context, item.node.phase, item.typeOnly)
       redirect(module, item.binding, local, context)
       continue
     }

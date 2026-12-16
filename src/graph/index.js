@@ -3,6 +3,21 @@ const Module = require('./Module')
 const resolve = require('./resolve')
 const commonjs = require('./commonjs')
 
+const TYPESCRIPT_FILE = /\.[cm]?ts$/
+const TSX_FILE = /\.tsx$/
+
+function parserOptions (id, options) {
+  if (TSX_FILE.test(id)) return { typescript: true, jsx: true }
+  if (options.typescript || TYPESCRIPT_FILE.test(id)) return { typescript: true }
+  return undefined
+}
+
+function isTypeOnly (node) {
+  if (node.importKind === 'type' || node.exportKind === 'type') return true
+  if (!node.specifiers || node.specifiers.length === 0) return false
+  return node.specifiers.every((specifier) => specifier.importKind === 'type' || specifier.exportKind === 'type')
+}
+
 function loader (modules) {
   if (typeof modules === 'function') return modules
   if (modules instanceof Map) return (id) => modules.get(id)
@@ -36,7 +51,8 @@ module.exports = function graph (tree, options = {}) {
   const missing = []
   const visited = new Set()
 
-  const entryTree = typeof tree === 'string' ? parse(tree) : tree
+  const entryTree = typeof tree === 'string' ? parse(tree, parserOptions(entry, options)) : tree
+  const typeOnly = []
 
   function has (id) {
     return id === entry || cached(id) !== undefined
@@ -45,7 +61,7 @@ module.exports = function graph (tree, options = {}) {
   function read (id) {
     const value = id === entry ? entryTree : cached(id)
     if (value === undefined) return null
-    return typeof value === 'string' ? parse(value) : value
+    return typeof value === 'string' ? parse(value, parserOptions(id, options)) : value
   }
 
   function dependencies (module) {
@@ -58,6 +74,13 @@ module.exports = function graph (tree, options = {}) {
 
       const specifier = value.value
       const result = resolve(specifier, module.id, options, has)
+
+      if (isTypeOnly(node)) {
+        const dependency = { specifier, id: null, external: true, typeOnly: true, node }
+        module.dependencies.push(dependency)
+        if (result.id) typeOnly.push({ dependency, target: result.id })
+        continue
+      }
 
       if (result.external) {
         if (!externals.includes(specifier)) externals.push(specifier)
@@ -96,7 +119,7 @@ module.exports = function graph (tree, options = {}) {
     }
     stack.push(id)
     for (const dependency of get(id).dependencies) {
-      if (dependency.id) visit(dependency.id, stack)
+      if (dependency.id && !dependency.typeOnly) visit(dependency.id, stack)
     }
     stack.pop()
     visited.add(id)
@@ -104,6 +127,12 @@ module.exports = function graph (tree, options = {}) {
   }
 
   visit(entry, [])
+
+  for (const { dependency, target } of typeOnly) {
+    if (!modules.has(target)) continue
+    dependency.id = target
+    dependency.external = false
+  }
 
   return { entry, modules, order, cycles, externals, missing }
 }

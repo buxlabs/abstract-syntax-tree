@@ -34,15 +34,16 @@ function declared (declaration) {
     for (const declarator of declaration.declarations) bound(declarator.id, result)
     return result
   }
-  return declaration.id ? [declaration.id.name] : []
+  let id = declaration.id
+  while (id && id.type === 'TSQualifiedName') id = id.left
+  return id && id.type === 'Identifier' ? [id.name] : []
 }
+
+const NAMED_DEFAULTS = new Set(['FunctionDeclaration', 'ClassDeclaration', 'TSDeclareFunction', 'TSInterfaceDeclaration'])
 
 function defaults (node, fallback) {
   const declaration = node.declaration
-  if (
-    (declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration') &&
-    declaration.id
-  ) {
+  if (NAMED_DEFAULTS.has(declaration.type) && declaration.id) {
     return { local: declaration.id.name, node: declaration }
   }
   if (declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration') {

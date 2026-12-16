@@ -31,6 +31,7 @@ function writeSource (state, node) {
 const PREFIXES = new Map([['ImportDefaultSpecifier', ''], ['ImportNamespaceSpecifier', '* as ']])
 
 function writeImportSpecifier (state, specifier) {
+  if (specifier.importKind === 'type') state.write('type ')
   writeRenaming(state, specifier, nameOf(state, specifier.imported), nameOf(state, specifier.local))
 }
 
@@ -53,9 +54,12 @@ function writeImported (state, specifiers) {
 
 function ImportDeclaration (node, state) {
   state.write(node.phase ? `import ${node.phase} ` : 'import ')
+  if (node.importKind === 'type') state.write('type ')
   if (node.specifiers.length > 0) {
     writeImported(state, node.specifiers)
     state.write(' from ')
+  } else if (node.braces || node.importKind === 'type') {
+    state.write('{} from ')
   }
   writeSource(state, node)
   state.write(';')
@@ -71,22 +75,41 @@ function endsWithoutSemicolon (state, declaration) {
   return state.expressionsPrecedence[declaration.type] == null || declaration.type.startsWith('F')
 }
 
+function writeDecoratorsBeforeExport (state, declaration) {
+  if (!declaration?.abstract || !declaration.decorators?.length) return declaration
+  for (const decorator of declaration.decorators) {
+    writeNode(state, decorator)
+    state.write(' ')
+  }
+  return { ...declaration, decorators: [] }
+}
+
 function ExportDefaultDeclaration (node, state) {
+  if (node.declaration.abstract && node.declaration.decorators?.length) {
+    const declaration = writeDecoratorsBeforeExport(state, node.declaration)
+    state.write('export default ')
+    writeNode(state, declaration)
+    return
+  }
   state.write('export default ')
   writeNode(state, node.declaration)
   if (!endsWithoutSemicolon(state, node.declaration)) state.write(';')
 }
 
 function writeExportSpecifier (state, specifier) {
+  if (specifier.exportKind === 'type') state.write('type ')
   writeRenaming(state, specifier, nameOf(state, specifier.local), nameOf(state, specifier.exported))
 }
 
 function ExportNamedDeclaration (node, state) {
-  state.write('export ')
   if (node.declaration) {
-    writeNode(state, node.declaration)
+    const declaration = writeDecoratorsBeforeExport(state, node.declaration)
+    state.write('export ')
+    writeNode(state, declaration)
     return
   }
+  state.write('export ')
+  if (node.exportKind === 'type') state.write('type ')
   state.write('{')
   writeList(state, node.specifiers, writeExportSpecifier)
   state.write('}')
@@ -100,7 +123,7 @@ function ExportNamedDeclaration (node, state) {
 
 function ExportAllDeclaration (node, state) {
   const alias = node.exported == null ? '' : `as ${nameOf(state, node.exported)} `
-  state.write(`export * ${alias}from `)
+  state.write(`export ${node.exportKind === 'type' ? 'type ' : ''}* ${alias}from `)
   writeSource(state, node)
   state.write(';')
 }

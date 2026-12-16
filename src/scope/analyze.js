@@ -1,5 +1,8 @@
 const Scope = require('./Scope')
 const Reference = require('./Reference')
+const typescript = require('./typescript')
+
+const ASSERTIONS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion'])
 
 const SKIP_KEYS = new Set(['type', 'loc', 'range', 'start', 'end'])
 
@@ -37,9 +40,20 @@ module.exports = function analyze (tree) {
     if (!node) return
     switch (node.type) {
       case 'Identifier':
+        visitTypeSyntax(node, scope)
+        if (kind === 'param' && node.name === 'this') break
         declare(scope, node.name, kind, node, declaration)
         break
+      case 'TSParameterProperty': {
+        visitDecorators(node, scope)
+        bind(node.parameter, scope, kind, declaration)
+        const target = node.parameter.type === 'AssignmentPattern' ? node.parameter.left : node.parameter
+        const binding = target.type === 'Identifier' && scope.getBinding(target.name)
+        if (binding) binding.property = true
+        break
+      }
       case 'ObjectPattern':
+        visitTypeSyntax(node, scope)
         for (const property of node.properties) {
           if (property.type === 'RestElement') {
             bind(property.argument, scope, kind, declaration)
@@ -50,6 +64,7 @@ module.exports = function analyze (tree) {
         }
         break
       case 'ArrayPattern':
+        visitTypeSyntax(node, scope)
         for (const element of node.elements) bind(element, scope, kind, declaration)
         break
       case 'AssignmentPattern':
@@ -57,6 +72,7 @@ module.exports = function analyze (tree) {
         visit(node.right, scope, node)
         break
       case 'RestElement':
+        visitTypeSyntax(node, scope)
         bind(node.argument, scope, kind, declaration)
         break
       default:
@@ -64,8 +80,18 @@ module.exports = function analyze (tree) {
     }
   }
 
+  function visitTypeSyntax (node, scope) {
+    if (node.decorators) visitDecorators(node, scope)
+    if (node.typeAnnotation) visit(node.typeAnnotation, scope, node)
+  }
+
   function assign (node, scope, parent, read = false) {
     if (!node) return
+    if (ASSERTIONS.has(node.type)) {
+      visit(node.typeAnnotation, scope, node)
+      assign(node.expression, scope, node, read)
+      return
+    }
     switch (node.type) {
       case 'Identifier':
         reference(node, scope, parent, { read, write: true })
@@ -106,7 +132,10 @@ module.exports = function analyze (tree) {
     if (node.type !== 'ArrowFunctionExpression') {
       inner.declare('arguments', 'implicit', null, node)
     }
+    if (node.typeParameters) types.declareTypeParameters(node, inner)
     for (const param of node.params) bind(param, inner, 'param', node)
+    if (node.returnType) visit(node.returnType, inner, node)
+    if (!node.body) return inner
     if (node.body.type === 'BlockStatement') {
       for (const statement of node.body.body) visit(statement, inner, node.body)
     } else {
@@ -122,6 +151,7 @@ module.exports = function analyze (tree) {
   function visitMember (node, scope) {
     visitDecorators(node, scope)
     if (node.computed) visit(node.key, scope, node)
+    if (node.typeAnnotation) visit(node.typeAnnotation, scope, node)
     if (node.value) visit(node.value, scope, node)
   }
 
@@ -130,6 +160,9 @@ module.exports = function analyze (tree) {
     if (node.superClass) visit(node.superClass, scope, node)
     const inner = new Scope('class', node, scope)
     if (node.id) inner.declare(node.id.name, 'class', node.id, node)
+    if (node.typeParameters) types.declareTypeParameters(node, inner)
+    if (node.superTypeArguments) visit(node.superTypeArguments, inner, node)
+    for (const heritage of node.implements || []) visit(heritage, inner, node)
     visit(node.body, inner, node)
     return inner
   }
@@ -145,7 +178,13 @@ module.exports = function analyze (tree) {
     visit(node.body, inner, node)
   }
 
+  const types = typescript({ Scope, visit, bind, reference, declare, visitFunction })
+
   const visitors = {
+    ...types.visitors,
+    TSAbstractMethodDefinition: visitMember,
+    TSAbstractPropertyDefinition: visitMember,
+    TSAbstractAccessorProperty: visitMember,
     Identifier (node, scope, parent) {
       reference(node, scope, parent, { read: true, write: false })
     },
@@ -236,7 +275,7 @@ module.exports = function analyze (tree) {
         visit(node.declaration, scope, node)
       } else if (!node.source) {
         for (const specifier of node.specifiers) {
-          reference(specifier.local, scope, specifier, { read: true, write: false })
+          reference(specifier.local, scope, specifier, { space: 'any' })
         }
       }
     },
@@ -259,15 +298,16 @@ module.exports = function analyze (tree) {
   for (const statement of tree.body) visit(statement, root, tree)
 
   for (const value of references.values()) {
-    const binding = value.scope.lookup(value.name)
+    const binding = value.scope.resolve(value.name, value.space)
     if (binding) {
       value.binding = binding
       binding.references.push(value)
     } else {
-      let global = root.globals.find((item) => item.name === value.name)
+      const globals = value.space === 'type' || value.space === 'namespace' ? root.typeGlobals : root.globals
+      let global = globals.find((item) => item.name === value.name)
       if (!global) {
         global = { name: value.name, references: [] }
-        root.globals.push(global)
+        globals.push(global)
       }
       global.references.push(value)
     }

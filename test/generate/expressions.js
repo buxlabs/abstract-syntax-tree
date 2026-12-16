@@ -90,3 +90,18 @@ test("generate: writes a unary operator that follows its argument", () => {
 test("generate: fails on a node type it does not know", () => {
   assert.throws(() => generate({ type: "Unknown" }), TypeError)
 })
+
+test("generate: writes infinite numbers that have no raw text", () => {
+  const literal = (value) => ({ type: "Literal", value })
+  assert.strictEqual(generate(literal(Infinity)), "1e999")
+  assert.strictEqual(generate(literal(-Infinity)), "-1e999")
+})
+
+test("generate: keeps the value of a number too large for a double", () => {
+  for (const source of [`foo = 0b${"1".repeat(1100)}`, `foo = 0o${"7".repeat(400)}`, `foo = 0x${"f".repeat(300)}`, "foo = 2e308", "foo = 1e999"]) {
+    assert.strictEqual(generate(parse(source)), "foo = 1e999;\n", source)
+  }
+  assert.strictEqual(generate(parse("foo = -2e308")), "foo = -1e999;\n")
+  assert.strictEqual(generate(parse("foo = { 2e308: bar }")), "foo = {\n  1e999: bar\n};\n")
+  assert.strictEqual(generate(parse("foo = 2e308.bar")), "foo = (1e999).bar;\n")
+})

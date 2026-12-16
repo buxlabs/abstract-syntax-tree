@@ -30,7 +30,7 @@ function numbersIn(shape) {
 
 test("whitespace: the cases hold every node type the parser makes", () => {
   const expected = Object.keys(visitorKeys)
-    .filter((type) => !typesOutsideTheTree.includes(type))
+    .filter((type) => !typesOutsideTheTree.includes(type) && !type.startsWith("TS"))
     .concat("ImportAttribute")
   const found = new Set(cases.flatMap(([, [text]]) => typesOf(text)))
   assert.deepStrictEqual([...found].sort(), expected.sort())

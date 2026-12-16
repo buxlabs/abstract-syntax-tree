@@ -8,7 +8,7 @@ function name (key, computed) {
 }
 
 function declares (node) {
-  if (node.type === 'MethodDefinition') return node.kind !== 'constructor' && !node.static
+  if (node.type === 'MethodDefinition') return node.kind !== 'constructor' && !node.static && node.value.body !== null
   if (node.type !== 'PropertyDefinition' || node.static || !node.value) return false
   return node.value.type === 'ArrowFunctionExpression' || node.value.type === 'FunctionExpression'
 }

@@ -17,6 +17,16 @@ class Parser {
 
   features = Features.None
 
+  typescript = false
+
+  typescriptAmbient = 0
+
+  typescriptConsequent = false
+
+  typescriptNames = null
+
+  typescriptFailures = null
+
   index = 0
 
   line = 1
@@ -73,6 +83,7 @@ class Parser {
     this.currentChar = source.charCodeAt(0)
     this.options = normalizeOptions(rawOptions)
     this.features = this.options.features
+    this.typescript = Boolean(this.options.typescript)
 
     if (Array.isArray(this.options.onComment)) {
       this.options.onComment = pushComment(this.options.onComment, this.options)
@@ -172,7 +183,7 @@ class Parser {
   declareUnboundVariable (name) {
     const { exportedNames } = this
 
-    if (exportedNames.has(name)) {
+    if (exportedNames.has(name) && !this.typescript) {
       this.report(Errors.DuplicateExportBinding, name)
     }
 
@@ -180,6 +191,7 @@ class Parser {
   }
 
   report (type, ...params) {
+    if (this.typescriptAmbient > 0 && type === Errors.StrictEvalArguments) return
     throw new ParseError(this.tokenStart, this.currentLocation, type, ...params)
   }
 

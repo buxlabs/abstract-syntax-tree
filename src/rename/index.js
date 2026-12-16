@@ -4,7 +4,7 @@ const unshorthand = require('./unshorthand')
 const { targets, verify, apply } = require('./binding')
 
 function collect (node, from, bindings) {
-  for (const binding of node.bindings) {
+  for (const binding of [...node.bindings, ...node.typeBindings]) {
     if (binding.name === from && binding.kind !== 'implicit') {
       bindings.push(binding)
     }
@@ -15,8 +15,8 @@ function collect (node, from, bindings) {
 }
 
 function own (scope, from) {
-  const binding = scope.getBinding(from)
-  return binding && binding.kind !== 'implicit' ? [binding] : []
+  return [scope.getBinding(from), scope.getTypeBinding(from)]
+    .filter((binding) => binding && binding.kind !== 'implicit')
 }
 
 function select (root, from, option) {

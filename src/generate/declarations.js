@@ -1,4 +1,5 @@
 const { isLooser } = require('./precedence')
+const typescript = require('./typescript')
 const {
   writeNode,
   writeList,
@@ -9,11 +10,17 @@ const {
 } = require('./write')
 
 function VariableDeclarator (node, state) {
-  writeNode(state, node.id)
+  if (node.definite) {
+    writeNode(state, { ...node.id, typeAnnotation: undefined })
+    typescript.writeBinding(state, { typeAnnotation: node.id.typeAnnotation }, true)
+  } else {
+    writeNode(state, node.id)
+  }
   writeInitializer(state, node.init)
 }
 
 function writeDeclarations (state, node) {
+  typescript.writeDeclare(state, node)
   state.write(`${node.kind} `)
   writeList(state, node.declarations, (state, declaration) => state.generator.VariableDeclarator(declaration, state))
 }
@@ -24,12 +31,14 @@ function VariableDeclaration (node, state) {
 }
 
 function writeParametersAndBody (state, node) {
-  writeSequence(state, node.params)
+  typescript.writeSignature(state, node)
+  if (node.body === null) return state.write(';')
   state.write(' ')
   writeNode(state, node.body)
 }
 
 function FunctionDeclaration (node, state) {
+  typescript.writeDeclare(state, node)
   const prefix = node.async ? 'async ' : ''
   const keyword = node.generator ? 'function* ' : 'function '
   state.write(prefix + keyword + (node.id ? node.id.name : ''), node)
@@ -43,6 +52,7 @@ function isPath (node) {
 
 function isBareDecorator (expression) {
   if (expression.type === 'ParenthesizedExpression') return true
+  if (expression.type === 'TSInstantiationExpression') return isPath(expression.expression)
   if (expression.type !== 'CallExpression') return isPath(expression)
   return !expression.optional && isPath(expression.callee)
 }
@@ -61,13 +71,26 @@ function writeDecorators (state, node) {
 
 function ClassDeclaration (node, state) {
   writeDecorators(state, node)
-  const name = node.id ? `${node.id.name} ` : ''
-  state.write(`class ${name}`, node)
+  typescript.writeDeclare(state, node)
+  if (node.abstract) state.write('abstract ')
+  if (node.typeParameters) {
+    state.write(node.id ? `class ${node.id.name}` : 'class', node)
+    writeNode(state, node.typeParameters)
+    state.write(' ')
+  } else {
+    state.write(node.id ? `class ${node.id.name} ` : 'class ', node)
+  }
   const { superClass } = node
   if (superClass) {
     state.write('extends ')
     const isWrapped = superClass.type !== 'ClassExpression' && isLooser(state, superClass, 'ClassExpression')
     writeWrapped(state, superClass, isWrapped)
+    typescript.writeOptional(state, node.superTypeArguments)
+    state.write(' ')
+  }
+  if (node.implements?.length > 0) {
+    state.write('implements ')
+    writeList(state, node.implements)
     state.write(' ')
   }
   state.generator.ClassBody(node.body, state)
@@ -83,7 +106,7 @@ function isAccessor (node) {
 
 function writeModifiers (state, node) {
   writeDecorators(state, node)
-  if (node.static) state.write('static ')
+  typescript.writeModifiers(state, node)
 }
 
 function MethodDefinition (node, state) {
@@ -92,6 +115,7 @@ function MethodDefinition (node, state) {
   if (node.value.async) state.write('async ')
   if (node.value.generator) state.write('*')
   writeKey(state, node)
+  if (node.optional === true) state.write('?')
   writeParametersAndBody(state, node.value)
 }
 
@@ -109,6 +133,7 @@ function Property (node, state) {
 
 function writeField (state, node) {
   writeKey(state, node)
+  typescript.writeBinding(state, node, node.definite)
   writeInitializer(state, node.value)
 }
 

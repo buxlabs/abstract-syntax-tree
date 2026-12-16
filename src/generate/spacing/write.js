@@ -16,7 +16,14 @@ const statementsThatNeedSemicolons = [
   'ExportAllDeclaration',
   'ExportDefaultDeclaration',
   'PropertyDefinition',
-  'AccessorProperty'
+  'AccessorProperty',
+  'TSAbstractPropertyDefinition',
+  'TSAbstractAccessorProperty',
+  'TSTypeAliasDeclaration',
+  'TSDeclareFunction',
+  'TSImportEqualsDeclaration',
+  'TSExportAssignment',
+  'TSNamespaceExportDeclaration'
 ]
 
 const keysOfOperands = {
@@ -74,11 +81,12 @@ function writeSeparated (state, node, part) {
   const entries = node.spacing[part.list] ?? []
   const from = part.from ?? 0
   const to = part.to ?? items.length
+  const separator = part.separator ?? ','
   let hasComma = true
   for (let index = from; index < to; index++) {
     const entry = entries[index]
     const item = items[index]
-    if (!hasComma) state.write(',')
+    if (!hasComma) state.write(separator)
     if (entry !== undefined) writeSection(state, entry.before)
     else if (index > 0) state.write(' ')
     else state.tight = true
@@ -88,7 +96,7 @@ function writeSeparated (state, node, part) {
     hasComma = false
     if (item === null || (entry !== undefined && 'after' in entry && (!isLast || mayEndWithComma))) {
       writeSection(state, entry?.after)
-      state.write(',')
+      state.write(separator)
       hasComma = true
     }
   }

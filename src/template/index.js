@@ -163,10 +163,10 @@ function toAST(obj) {
   throw new Error("Unsupported type to convert to AST")
 }
 
-module.exports = function template(source, options) {
+module.exports = function template(source, options, parseOptions) {
   options = options || {}
   if (typeof source === "string") {
-    return transform(source, options).body
+    return transform(source, options, parseOptions).body
   }
   return toAST(source)
 }

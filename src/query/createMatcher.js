@@ -4,15 +4,23 @@ const endsInSubject = require('./endsInSubject')
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 
+const DECLARATIONS_OF_SIGNATURES = new Set([
+  'TSCallSignatureDeclaration',
+  'TSConstructSignatureDeclaration',
+  'TSTypeParameterDeclaration'
+])
+
 function isExpression (node, ancestors) {
   if (node.type === 'Identifier') {
     return ancestors.length === 0 || ancestors[0].type !== 'MetaProperty'
   }
+  if (node.type === 'TSTypeLiteral') return false
   return node.type.endsWith('Expression') || node.type.endsWith('Literal') || node.type === 'MetaProperty'
 }
 
 function isDeclaration (node) {
-  return node.type.endsWith('Declaration')
+  if (node.type === 'TSDeclareFunction') return true
+  return node.type.endsWith('Declaration') && !DECLARATIONS_OF_SIGNATURES.has(node.type)
 }
 
 const CLASSES = new Map([

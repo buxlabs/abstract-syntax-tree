@@ -29,7 +29,9 @@ function writeSpread (state, argument) {
 }
 
 function isTextAsWritten (node) {
-  return node.raw != null && (node.raw.includes('&') || node.raw === node.value)
+  if (node.raw == null) return false
+  if (node.raw.includes('&') || node.raw === node.value) return true
+  return node.raw.includes('\r') && node.raw.replace(/\r\n?/g, '\n') === node.value
 }
 
 function writeSpacedChild (state, child) {
@@ -63,6 +65,7 @@ function JSXElement (node, state) {
 
 function JSXOpeningElement (node, state) {
   writeNode(state, node.name)
+  if (node.typeArguments) writeNode(state, node.typeArguments)
   writeNodes(state, node.attributes)
 }
 

@@ -11,13 +11,26 @@ const {
 } = require('./write')
 const { writeComments } = require('./comments')
 
+function writeTypeParametersOfArrow (state, node) {
+  if (node.params.length !== 1 || node.params[0].constraint || node.spacing !== undefined) return writeNode(state, node)
+  state.write('<')
+  writeNode(state, node.params[0])
+  state.write(',>')
+}
+
 function ArrowFunctionExpression (node, state) {
   state.write(node.async ? 'async ' : '', node)
   const { params, body } = node
-  if (params?.length === 1 && params[0].type === 'Identifier') {
+  if (node.typeParameters) writeTypeParametersOfArrow(state, node.typeParameters)
+  if (params?.length === 1 && params[0].type === 'Identifier' && !params[0].typeAnnotation && !params[0].optional && !node.typeParameters && !node.returnType) {
     state.write(params[0].name, params[0])
   } else if (params != null) {
     writeSequence(state, params)
+  }
+  if (node.returnType) {
+    const type = node.returnType.typeAnnotation
+    state.write(': ')
+    writeWrapped(state, type, type.type === 'TSFunctionType' || type.type === 'TSConstructorType')
   }
   state.write(' => ')
   writeWrapped(state, body, body.type === 'ObjectExpression' || assignsToObjectPattern(body))
@@ -32,8 +45,13 @@ function Super (node, state) {
 }
 
 function RestElement (node, state) {
+  for (const decorator of node.decorators ?? []) {
+    writeNode(state, decorator)
+    state.write(' ')
+  }
   state.write('...')
   writeNode(state, node.argument)
+  if (node.typeAnnotation) writeNode(state, node.typeAnnotation)
 }
 
 function YieldExpression (node, state) {
@@ -69,6 +87,7 @@ function TemplateLiteral (node, state) {
 
 function TaggedTemplateExpression (node, state) {
   writeOperand(state, node.tag, node)
+  if (node.typeArguments) writeNode(state, node.typeArguments)
   writeNode(state, node.quasi)
 }
 
@@ -77,11 +96,13 @@ function writeElement (state, element) {
 }
 
 function ArrayExpression (node, state) {
+  if (node.decorators) writePatternDecorators(node, state)
   const { elements } = node
   state.write('[')
   writeList(state, elements, writeElement)
   if (elements.length > 0 && elements[elements.length - 1] == null) state.write(', ')
   state.write(']')
+  writePatternSuffix(node, state)
 }
 
 function writeProperties (state, properties, indent) {
@@ -118,10 +139,24 @@ function ObjectExpression (node, state) {
   state.indentLevel--
 }
 
+function writePatternDecorators (node, state) {
+  for (const decorator of node.decorators ?? []) {
+    writeNode(state, decorator)
+    state.write(' ')
+  }
+}
+
+function writePatternSuffix (node, state) {
+  if (node.optional) state.write('?')
+  if (node.typeAnnotation) writeNode(state, node.typeAnnotation)
+}
+
 function ObjectPattern (node, state) {
+  writePatternDecorators(node, state)
   state.write('{')
   writeList(state, node.properties)
   state.write('}')
+  writePatternSuffix(node, state)
 }
 
 function SequenceExpression (node, state) {
@@ -163,7 +198,7 @@ function UpdateExpression (node, state) {
 }
 
 function writeAssignment (state, node, operator) {
-  writeNode(state, node.left)
+  writeWrapped(state, node.left, node.left.type === 'TSAsExpression' || node.left.type === 'TSSatisfiesExpression' || node.left.type === 'TSTypeAssertion')
   state.write(` ${operator} `)
   writeNode(state, node.right)
 }
@@ -212,12 +247,14 @@ function NewExpression (node, state) {
   const { callee } = node
   state.write('new ')
   writeWrapped(state, callee, needsParenthesesAsTarget(state, callee, 'CallExpression') || containsCall(callee))
+  if (node.typeArguments) writeNode(state, node.typeArguments)
   writeSequence(state, node.arguments)
 }
 
 function CallExpression (node, state) {
   writeWrapped(state, node.callee, needsParenthesesAsTarget(state, node.callee, 'CallExpression'))
   if (node.optional) state.write('?.')
+  if (node.typeArguments) writeNode(state, node.typeArguments)
   writeSequence(state, node.arguments)
 }
 
@@ -252,7 +289,16 @@ function writeName (state, node, name) {
 }
 
 function Identifier (node, state) {
+  if (node.spacing !== undefined) return state.generator.SpacedIdentifier(node, state)
+  if (node.decorators) {
+    for (const decorator of node.decorators) {
+      writeNode(state, decorator)
+      state.write(' ')
+    }
+  }
   writeName(state, node, node.name)
+  if (node.optional) state.write('?')
+  if (node.typeAnnotation) writeNode(state, node.typeAnnotation)
 }
 
 function PrivateIdentifier (node, state) {
@@ -263,12 +309,18 @@ function RegExpLiteral (node, state) {
   state.write(`/${node.regex.pattern}/${node.regex.flags}`, node)
 }
 
+function textOfValue (value) {
+  if (value === Infinity) return '1e999'
+  if (value === -Infinity) return '-1e999'
+  return JSON.stringify(value)
+}
+
 function Literal (node, state) {
   if (typeof node.value === 'string') state.write(quoteString(state, node), node)
   else if (node.raw != null) state.write(node.raw, node)
   else if (node.regex != null) state.generator.RegExpLiteral(node, state)
   else if (node.bigint != null) state.write(`${node.bigint}n`, node)
-  else state.write(JSON.stringify(node.value), node)
+  else state.write(textOfValue(node.value), node)
 }
 
 module.exports = {

@@ -97,8 +97,8 @@ class AbstractSyntaxTree {
     return replace(tree, callback)
   }
 
-  static template (source, options) {
-    return template(source, options)
+  static template (source, options, parseOptions) {
+    return template(source, options, parseOptions)
   }
 
   static reduce (tree, callback, accumulator) {

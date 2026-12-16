@@ -5,8 +5,9 @@
   "main": "index.js",
   "types": "index.d.ts",
   "scripts": {
-    "test": "node --test",
-    "coverage": "node --test --experimental-test-coverage"
+    "test": "node --test $(find test -name '*.js' -not -path 'test/benchmark/*' | sort)",
+    "coverage": "node --test --experimental-test-coverage $(find test -name '*.js' -not -path 'test/benchmark/*' | sort)",
+    "benchmark": "node --expose-gc test/benchmark/index.js"
   },
   "engines": {
     "node": ">=20.11.1"

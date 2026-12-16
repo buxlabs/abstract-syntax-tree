@@ -48,7 +48,19 @@ function defaultsFirst (entries) {
   return [...entries.filter(isDefault), ...entries.filter((entry) => !isDefault(entry))]
 }
 
+function typeDeclarations (source, entries) {
+  return entries.map((entry) => ({ ...declaration(source, [entry]), importKind: 'type' }))
+}
+
 function plainDeclarations (source, unordered) {
+  const types = unordered.filter((entry) => entry.typeOnly)
+  if (types.length === 0) return valueDeclarations(source, unordered)
+  const values = unordered.filter((entry) => !entry.typeOnly)
+  const head = values.length > 0 ? valueDeclarations(source, values) : []
+  return [...head, ...typeDeclarations(source, types)]
+}
+
+function valueDeclarations (source, unordered) {
   const entries = defaultsFirst(unordered)
   const namespaces = entries.filter((entry) => entry.specifier.type === 'ImportNamespaceSpecifier')
   const others = entries.filter((entry) => !namespaces.includes(entry))
@@ -154,8 +166,8 @@ module.exports = function bundle (tree, options = {}) {
 
   const entry = result.modules.get(result.entry)
   const lookup = (from, source) => {
-    const dependency = from.dependencies.find((item) => item.specifier === source)
-    return dependency && dependency.id ? result.modules.get(dependency.id) : null
+    const dependency = from.dependencies.find((item) => item.specifier === source && item.id)
+    return dependency ? result.modules.get(dependency.id) : null
   }
 
   const requests = requested(entry, result.modules)

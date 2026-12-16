@@ -1,0 +1,15 @@
+module.exports = [
+  "foo = <div>bar</div>",
+  "foo = <Bar baz={qux as Quux} />",
+  "foo = <Bar<Baz> qux=\"quux\" />",
+  "foo = <Bar<Baz>>qux</Bar>",
+  "foo = <Bar.Baz<Qux> />",
+  "foo = <></>",
+  "foo = <Bar,>(baz: Bar) => baz",
+  "foo = <Bar extends unknown>(baz: Bar) => <div>{baz}</div>",
+  "const Foo = ({ bar }: Baz) => <div>{bar!}</div>",
+  "function Foo (props: Bar): Baz { return <div {...props} /> }",
+  "foo = <Bar < /* baz */ Qux /* quux */ > />",
+  "<div>\n  {foo}\n  <span>bar</span>\n</div>",
+  "<>\n  text\n</>",
+]

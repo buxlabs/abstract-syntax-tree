@@ -11,9 +11,9 @@ function collectSafe (tree) {
   const nodes = new Set()
   walk(tree, (node, parent) => {
     if (!parent || !STATEMENT_LISTS.has(parent.type)) return
-    if (node.type === 'FunctionDeclaration') {
+    if (node.type === 'FunctionDeclaration' || (node.type === 'TSDeclareFunction' && !node.declare)) {
       nodes.add(node)
-    } else if (node.type === 'VariableDeclaration') {
+    } else if (node.type === 'VariableDeclaration' && !node.declare) {
       for (const declarator of node.declarations) nodes.add(declarator)
     }
   })
@@ -48,11 +48,29 @@ function prunable (binding, exported, safe) {
   return false
 }
 
-function collect (node, exported, safe, nodes) {
-  for (const binding of node.bindings) {
-    if (prunable(binding, exported, safe)) nodes.add(binding.node)
+function functionsByName (nodes) {
+  const result = new Map()
+  for (const node of nodes) {
+    if (node.id && (node.type === 'FunctionDeclaration' || node.type === 'TSDeclareFunction')) {
+      result.set(node.id, node)
+    }
   }
-  for (const child of node.children) collect(child, exported, safe, nodes)
+  return result
+}
+
+function declarationsOf (binding, exported, safe, functions) {
+  if (binding.node.type !== 'TSDeclareFunction') return [binding.node]
+  const nodes = binding.declarations.map((identifier) => functions.get(identifier))
+  const removable = nodes.every((node) => node && safe.has(node) && !exported.has(node))
+  return removable ? nodes : []
+}
+
+function collect (node, exported, safe, functions, nodes) {
+  for (const binding of node.bindings) {
+    if (!prunable(binding, exported, safe)) continue
+    for (const declaration of declarationsOf(binding, exported, safe, functions)) nodes.add(declaration)
+  }
+  for (const child of node.children) collect(child, exported, safe, functions, nodes)
 }
 
 function size (tree) {
@@ -69,7 +87,7 @@ module.exports = function prune (tree) {
     const exported = collectExported(tree)
     const safe = collectSafe(tree)
     const nodes = new Set()
-    collect(root, exported, safe, nodes)
+    collect(root, exported, safe, functionsByName(safe), nodes)
     if (nodes.size === 0) break
     const before = size(tree)
     remove(tree, (node) => (nodes.has(node) ? null : node))

@@ -1,4 +1,6 @@
-const separatedLists = ['params', 'arguments', 'elements', 'properties', 'specifiers', 'declarations', 'expressions', 'attributes']
+const separatedLists = ['params', 'arguments', 'elements', 'properties', 'specifiers', 'declarations', 'expressions', 'attributes', 'types', 'elementTypes', 'extends', 'implements', 'parameters']
+
+const separators = { TSUnionType: '|', TSIntersectionType: '&' }
 
 const listsAlwaysNamed = {
   Program: 'body',
@@ -18,7 +20,20 @@ const listsAlwaysNamed = {
   SequenceExpression: 'expressions',
   VariableDeclaration: 'declarations',
   TemplateLiteral: 'expressions',
-  JSXOpeningElement: 'attributes'
+  JSXOpeningElement: 'attributes',
+  TSInterfaceBody: 'body',
+  TSModuleBlock: 'body',
+  TSTypeLiteral: 'members',
+  TSEnumBody: 'members',
+  TSTupleType: 'elementTypes',
+  TSTemplateLiteralType: 'types',
+  TSFunctionType: 'params',
+  TSConstructorType: 'params',
+  TSMethodSignature: 'params',
+  TSCallSignatureDeclaration: 'params',
+  TSConstructSignatureDeclaration: 'params',
+  TSDeclareFunction: 'params',
+  TSEmptyBodyFunctionExpression: 'params'
 }
 
 const punctuation = {
@@ -40,7 +55,7 @@ const punctuation = {
 }
 
 const typesOfOperators = ['BinaryExpression', 'LogicalExpression', 'AssignmentExpression', 'AssignmentPattern', 'UpdateExpression', 'ForInStatement', 'ForOfStatement']
-const typesWithKeys = ['Property', 'MethodDefinition', 'PropertyDefinition', 'AccessorProperty']
+const typesWithKeys = ['Property', 'MethodDefinition', 'PropertyDefinition', 'AccessorProperty', 'TSAbstractMethodDefinition', 'TSAbstractPropertyDefinition', 'TSAbstractAccessorProperty', 'TSPropertySignature', 'TSMethodSignature', 'TSMappedType']
 const typesWithSpecifiers = ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration']
 const typesWithPhases = ['ImportDeclaration', 'ImportExpression']
 const typesOfTags = ['JSXOpeningElement', 'JSXClosingElement', 'JSXOpeningFragment', 'JSXClosingFragment']
@@ -55,7 +70,8 @@ function capitalize (text) {
 }
 
 function isSeparated (type, key) {
-  if (type === 'JSXOpeningElement' || type === 'TemplateLiteral') return false
+  if (type === 'JSXOpeningElement' || type === 'TemplateLiteral' || type === 'TSTemplateLiteralType') return false
+  if (type === 'TSEnumBody') return key === 'members'
   return separatedLists.includes(key)
 }
 
@@ -82,6 +98,9 @@ function nameOfSpecial (type, text, seen, next) {
 }
 
 function nameOfToken (type, text, seen, next) {
+  if (type === 'TSMappedType' && (text === '+' || text === '-')) return seen.has(']') ? 'OptionalSign' : 'ReadonlySign'
+  if (text === '!') return 'Definite'
+  if ((text === '<' || text === '>') && type.startsWith('TSType')) return text === '<' ? 'Open' : 'Close'
   const special = nameOfSpecial(type, text, seen, next)
   if (special !== undefined) return special
   if (punctuation[text]) return punctuation[text]
@@ -97,5 +116,6 @@ module.exports = {
   listsAlwaysNamed,
   isSeparated,
   nameOfToken,
-  nameOfChild
+  nameOfChild,
+  separatorOf: (type) => separators[type] ?? ','
 }

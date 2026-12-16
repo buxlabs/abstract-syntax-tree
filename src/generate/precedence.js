@@ -9,6 +9,8 @@ const OPERATOR_PRECEDENCE = {
   '!=': 8,
   '===': 8,
   '!==': 8,
+  as: 8.5,
+  satisfies: 8.5,
   '<': 9,
   '>': 9,
   '<=': 9,
@@ -55,7 +57,18 @@ const EXPRESSIONS_PRECEDENCE = {
   ConditionalExpression: 4,
   AssignmentExpression: 3,
   YieldExpression: 2,
-  RestElement: 1
+  RestElement: 1,
+  TSAsExpression: 14,
+  TSSatisfiesExpression: 14,
+  TSTypeAssertion: 15,
+  TSNonNullExpression: 19,
+  TSInstantiationExpression: 19
+}
+
+const OPERATORS_OF_ASSERTIONS = { TSAsExpression: 'as', TSSatisfiesExpression: 'satisfies' }
+
+function operatorOf (node) {
+  return node.operator ?? OPERATORS_OF_ASSERTIONS[node.type]
 }
 
 const { UnaryExpression: UNARY, BinaryExpression: BINARY, LogicalExpression: LOGICAL } = EXPRESSIONS_PRECEDENCE
@@ -76,8 +89,8 @@ function needsParentheses (state, node, parent, isRightHand) {
   if (inner !== LOGICAL && inner !== BINARY) return false
   if (node.operator === '**' && parent.operator === '**') return !isRightHand
   if (inner === LOGICAL && (node.operator === '??' || parent.operator === '??')) return true
-  if (isRightHand) return OPERATOR_PRECEDENCE[node.operator] <= OPERATOR_PRECEDENCE[parent.operator]
-  return OPERATOR_PRECEDENCE[node.operator] < OPERATOR_PRECEDENCE[parent.operator]
+  if (isRightHand) return OPERATOR_PRECEDENCE[operatorOf(node)] <= OPERATOR_PRECEDENCE[parent.operator]
+  return OPERATOR_PRECEDENCE[operatorOf(node)] < OPERATOR_PRECEDENCE[parent.operator]
 }
 
 module.exports = { EXPRESSIONS_PRECEDENCE, NEEDS_PARENTHESES, isLooser, needsParentheses }

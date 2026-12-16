@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+* add: `typescript` option of `parse` that reads TypeScript, also together with `whitespace`, and support for it in `generate`, `scope`, `rename`, `prune`, `graph`, `bundle`, `metrics`, `serialize` and `template`
 * add: `functions` option of `metrics` that measures the complexity and depth of every function on its own
+* fix: `generate` wrote a number too large for a double as `null`
+* fix: `generate` wrote `import {} from "foo"` as `import "foo"`, such imports have `braces: true` in the tree now
 
 ## 3.0.0
 

@@ -109,6 +109,7 @@ Parse method turns source code, read as a module, into an [estree](https://githu
 - `lexical` reports names declared twice and exports of names that are not declared, `true` by default
 - `raw` keeps the source text of literals when set to `true`
 - `preserveParens` keeps parentheses as `ParenthesizedExpression` nodes when set to `true`
+- `typescript` reads TypeScript when set to `true`, see [TypeScript](#typescript)
 - `whitespace` keeps whitespace and comments as `Whitespace` and `Comment` nodes in the `spacing` of every node when set to `true`, together with raw text and parentheses, so that `generate` writes the source back character for character
 - `validateRegex` checks the pattern of regular expressions, `true` by default
 - `onComment` and `onToken` are called, or filled if they are arrays, for every comment and token
@@ -140,6 +141,28 @@ console.log(generate(tree) === source) // true
 ```
 
 The `spacing` of a node names a section for every gap between its parts, after the part that follows the gap: `beforeId`, `beforeOpen`, `beforeClose`, `beforeBody`. A list such as `params` has one entry for every item, with the section `before` the item and, when a comma follows it, the section `after` it. A section of an optional part, such as `beforeSemicolon`, is there only when the part was written.
+
+##### TypeScript
+
+With the `typescript` option the parser reads TypeScript into a tree based on [TS-ESTree](https://typescript-eslint.io/packages/typescript-estree/), the TypeScript extension of ESTree, and `generate` writes it back. Add `jsx: true` to read `.tsx` files and `next: true` to read decorators. Only the syntax is read: types are not checked and not removed. Without the option nothing changes.
+
+```js
+const { parse, generate } = require("abstract-syntax-tree")
+const tree = parse("let answer: number = 42", { typescript: true })
+console.log(tree.body[0].declarations[0].id.typeAnnotation) // { type: 'TSTypeAnnotation', typeAnnotation: { type: 'TSNumberKeyword' } }
+console.log(generate(tree)) // let answer: number = 42;
+```
+
+Together with `whitespace` the result is a concrete syntax tree, so the source is written back character for character, also around the parts that were not changed.
+
+```js
+const { parse, generate, first } = require("abstract-syntax-tree")
+const tree = parse("let   answer :  number  // foo", { typescript: true, whitespace: true })
+first(tree, "TSTypeAnnotation").typeAnnotation = { type: "TSBigIntKeyword" }
+console.log(generate(tree)) // let   answer :  bigint  // foo
+```
+
+The other methods take such trees as they are. `scope` keeps types in `typeBindings` and `typeGlobals`, apart from values, and `rename` follows the same rule. `graph` and `bundle` read files ending in `.ts`, `.tsx`, `.mts` and `.cts` as TypeScript, and take a `typescript` option for code without a file name. `metrics` takes the `typescript` option for source code, and `template` takes it as its third argument: `template(source, data, { typescript: true })`.
 
 #### generate
 

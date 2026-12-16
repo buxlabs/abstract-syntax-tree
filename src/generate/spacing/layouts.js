@@ -1,7 +1,9 @@
 const { writeAttributeValue } = require('../jsx')
 const { writeSequence, writeNode } = require('../write')
+const { nameOfToken } = require('../../spacing/names')
 const { writeSection } = require('./sections')
 const { writeParts, writeSemicolons, endsWithoutSemicolon } = require('./write')
+const typescript = require('./typescript')
 
 const child = (key, options) => ({ key, ...options })
 const separated = (list, options) => ({ list, separated: true, trailing: true, ...options })
@@ -25,7 +27,7 @@ function writeMethod (state, value) {
     writeNode(state, value.body)
     return
   }
-  writeParts(value, state, ['(', separated('params'), ')', child('body')])
+  writeParts(value, state, [...typescript.signature(value), value.body && child('body')])
 }
 
 function key (node) {
@@ -36,7 +38,7 @@ function modifiers (node, isFunction) {
   const kind = node.kind === 'get' || node.kind === 'set' ? node.kind : false
   return [
     apart('decorators'),
-    node.static && 'static',
+    ...typescript.modifiers(node),
     isFunction && node.value.async && 'async',
     isFunction && node.value.generator && '*',
     isFunction && kind
@@ -67,13 +69,12 @@ function operation (node) {
 
 function functionLayout (node) {
   return [
+    node.declare && 'declare',
     node.async && 'async',
     'function',
     node.generator && '*',
     node.id && child('id', { write: writeName }),
-    '(',
-    separated('params'),
-    ')',
+    ...typescript.signature(node),
     child('body')
   ]
 }
@@ -81,10 +82,18 @@ function functionLayout (node) {
 function classLayout (node) {
   return [
     apart('decorators'),
+    has(node, 'Export') && 'export',
+    has(node, 'Default') && 'default',
+    node.declare && 'declare',
+    node.abstract && 'abstract',
     'class',
     node.id && child('id', { write: writeName }),
+    node.typeParameters && child('typeParameters'),
     node.superClass && 'extends',
     node.superClass && child('superClass'),
+    node.superTypeArguments && child('superTypeArguments'),
+    node.implements?.length > 0 && 'implements',
+    separated('implements', { trailing: false }),
     child('body')
   ]
 }
@@ -104,10 +113,11 @@ function importSpecifiers (node) {
 }
 
 function writeTemplate (node, state) {
-  const { quasis, expressions, spacing } = node
+  const { quasis, spacing } = node
+  const key = node.type === 'TemplateLiteral' ? 'expressions' : 'types'
   state.write('`')
-  expressions.forEach((expression, index) => {
-    const entry = spacing.expressions?.[index]
+  node[key].forEach((expression, index) => {
+    const entry = spacing[key]?.[index]
     state.generator.TemplateElement(quasis[index], state)
     state.write('${')
     writeSection(state, entry?.before)
@@ -124,7 +134,41 @@ function writeProgram (node, state) {
   writeSection(state, node.spacing.end, true)
 }
 
+function holdsExport ({ declaration }) {
+  return declaration.spacing !== undefined && has(declaration, 'Export')
+}
+
+function writeIdentifierName (state, node) {
+  if (node.decorators) writeSection(state, node.spacing[`before${nameOfToken('Identifier', node.name, new Set())}`] ?? [{ type: 'Whitespace', value: ' ' }])
+  state.write(node.name, node)
+}
+
+function methodLayout (node) {
+  return [
+    ...modifiers(node, true),
+    ...key(node),
+    node.optional && '?',
+    child('value', { write: writeMethod }),
+    node.value.body === null && semicolon(node)
+  ]
+}
+
+function fieldLayout (isAccessor) {
+  return (node) => [
+    ...modifiers(node, false),
+    isAccessor && 'accessor',
+    ...key(node),
+    node.optional && '?',
+    node.definite && '!',
+    node.typeAnnotation && child('typeAnnotation'),
+    node.value && '=',
+    node.value && child('value'),
+    semicolon(node)
+  ]
+}
+
 const layouts = {
+  ...typescript.layouts,
   ExpressionStatement: (node) => [child('expression'), semicolon(node)],
   BlockStatement: () => ['{', statements('body'), '}'],
   DebuggerStatement: (node) => ['debugger', semicolon(node)],
@@ -168,22 +212,32 @@ const layouts = {
     node.finalizer && child('finalizer')
   ],
   CatchClause: (node) => ['catch', node.param && '(', node.param && child('param'), node.param && ')', child('body')],
+  Identifier: (node) => [
+    apart('decorators'),
+    { bare: (state) => writeIdentifierName(state, node) },
+    node.optional && '?',
+    has(node, 'Definite') && '!',
+    node.typeAnnotation && child('typeAnnotation')
+  ],
   VariableDeclaration: (node) => [
+    node.declare && 'declare',
     ...node.kind.split(' '),
     separated('declarations', { trailing: false }),
     semicolon(node)
   ],
-  VariableDeclarator: (node) => [child('id'), node.init && '=', node.init && child('init')],
+  VariableDeclarator: (node) => [child('id'), node.definite && !node.id.typeAnnotation && '!', node.init && '=', node.init && child('init')],
   FunctionDeclaration: functionLayout,
   FunctionExpression: functionLayout,
   ArrowFunctionExpression: (node) => {
     const { params } = node
-    const hasParentheses = has(node, 'Close') || params.length !== 1 || params[0].type !== 'Identifier'
+    const hasParentheses = has(node, 'Close') || params.length !== 1 || params[0].type !== 'Identifier' || params[0].typeAnnotation || node.typeParameters || node.returnType
     return [
       node.async && 'async',
+      node.typeParameters && child('typeParameters'),
       hasParentheses && '(',
       separated('params'),
       hasParentheses && ')',
+      node.returnType && child('returnType'),
       '=>',
       child('body')
     ]
@@ -198,22 +252,12 @@ const layouts = {
   ],
   StaticBlock: () => ['static', '{', statements('body'), '}'],
   Decorator: () => ['@', child('expression')],
-  MethodDefinition: (node) => [...modifiers(node, true), ...key(node), child('value', { write: writeMethod })],
-  PropertyDefinition: (node) => [
-    ...modifiers(node, false),
-    ...key(node),
-    node.value && '=',
-    node.value && child('value'),
-    semicolon(node)
-  ],
-  AccessorProperty: (node) => [
-    ...modifiers(node, false),
-    'accessor',
-    ...key(node),
-    node.value && '=',
-    node.value && child('value'),
-    semicolon(node)
-  ],
+  MethodDefinition: methodLayout,
+  TSAbstractMethodDefinition: methodLayout,
+  PropertyDefinition: fieldLayout(false),
+  TSAbstractPropertyDefinition: fieldLayout(false),
+  AccessorProperty: fieldLayout(true),
+  TSAbstractAccessorProperty: fieldLayout(true),
   Property: (node) => {
     if (node.shorthand) return [child('value')]
     if (node.method || node.kind !== 'init') {
@@ -224,12 +268,13 @@ const layouts = {
   ImportDeclaration: (node) => [
     'import',
     node.phase,
+    node.importKind === 'type' && 'type',
     ...importSpecifiers(node),
     child('source'),
     ...attributes(node),
     semicolon(node)
   ],
-  ImportSpecifier: (node) => renaming(node, 'imported', 'local'),
+  ImportSpecifier: (node) => [node.importKind === 'type' && 'type', ...renaming(node, 'imported', 'local')],
   ImportNamespaceSpecifier: () => ['*', 'as', child('local')],
   ImportAttribute: () => [child('key'), ':', child('value')],
   ImportExpression: (node) => [
@@ -244,9 +289,10 @@ const layouts = {
     ')'
   ],
   ExportNamedDeclaration: (node) => {
-    if (node.declaration) return ['export', child('declaration')]
+    if (node.declaration) return [!holdsExport(node) && 'export', child('declaration')]
     return [
       'export',
+      node.exportKind === 'type' && 'type',
       '{',
       separated('specifiers'),
       '}',
@@ -256,10 +302,11 @@ const layouts = {
       semicolon(node)
     ]
   },
-  ExportSpecifier: (node) => renaming(node, 'local', 'exported'),
-  ExportDefaultDeclaration: (node) => ['export', 'default', child('declaration'), semicolon(node)],
+  ExportSpecifier: (node) => [node.exportKind === 'type' && 'type', ...renaming(node, 'local', 'exported')],
+  ExportDefaultDeclaration: (node) => (holdsExport(node) ? [child('declaration')] : ['export', 'default', child('declaration'), semicolon(node)]),
   ExportAllDeclaration: (node) => [
     'export',
+    node.exportKind === 'type' && 'type',
     '*',
     node.exported && 'as',
     node.exported && child('exported'),
@@ -270,9 +317,9 @@ const layouts = {
   ],
   MetaProperty: () => [child('meta'), '.', child('property')],
   ArrayExpression: () => ['[', separated('elements'), ']'],
-  ArrayPattern: () => ['[', separated('elements'), ']'],
+  ArrayPattern: (node) => [apart('decorators'), '[', separated('elements'), ']', node.optional && '?', typescript.optional(node, 'typeAnnotation')],
   ObjectExpression: () => ['{', separated('properties'), '}'],
-  ObjectPattern: () => ['{', separated('properties'), '}'],
+  ObjectPattern: (node) => [apart('decorators'), '{', separated('properties'), '}', node.optional && '?', typescript.optional(node, 'typeAnnotation')],
   SequenceExpression: () => [separated('expressions', { trailing: false })],
   UnaryExpression: (node) => [node.operator, child('argument')],
   UpdateExpression: (node) => (node.prefix ? [node.operator, child('argument')] : [child('argument'), node.operator]),
@@ -281,10 +328,10 @@ const layouts = {
   AssignmentExpression: operation,
   AssignmentPattern: operation,
   ConditionalExpression: () => [child('test'), '?', child('consequent'), ':', child('alternate')],
-  CallExpression: (node) => [child('callee'), node.optional && '?.', '(', separated('arguments'), ')'],
+  CallExpression: (node) => [child('callee'), node.optional && '?.', typescript.optional(node, 'typeArguments'), '(', separated('arguments'), ')'],
   NewExpression: (node) => {
     const hasParentheses = has(node, 'Close') || node.arguments.length > 0
-    return ['new', child('callee'), hasParentheses && '(', hasParentheses && separated('arguments'), hasParentheses && ')']
+    return ['new', child('callee'), typescript.optional(node, 'typeArguments'), hasParentheses && '(', hasParentheses && separated('arguments'), hasParentheses && ')']
   },
   MemberExpression: (node) => {
     if (node.computed) return [child('object'), node.optional && '?.', '[', child('property'), ']']
@@ -293,10 +340,10 @@ const layouts = {
   YieldExpression: (node) => ['yield', node.delegate && '*', node.argument && child('argument')],
   AwaitExpression: () => ['await', child('argument')],
   SpreadElement: () => ['...', child('argument')],
-  RestElement: () => ['...', child('argument')],
-  TaggedTemplateExpression: () => [child('tag'), child('quasi')],
+  RestElement: (node) => [apart('decorators'), '...', child('argument'), typescript.optional(node, 'typeAnnotation')],
+  TaggedTemplateExpression: (node) => [child('tag'), typescript.optional(node, 'typeArguments'), child('quasi')],
   ParenthesizedExpression: () => ['(', child('expression'), ')'],
-  JSXOpeningElement: (node) => ['<', child('name'), apart('attributes', ''), node.selfClosing && '/', '>'],
+  JSXOpeningElement: (node) => ['<', child('name'), typescript.optional(node, 'typeArguments'), apart('attributes', ''), node.selfClosing && '/', '>'],
   JSXClosingElement: () => ['<', '/', child('name'), '>'],
   JSXOpeningFragment: () => ['<', '>'],
   JSXClosingFragment: () => ['<', '/', '>'],
@@ -311,6 +358,7 @@ const layouts = {
 const writers = {
   Program: writeProgram,
   TemplateLiteral: writeTemplate,
+  TSTemplateLiteralType: writeTemplate,
   ImportDefaultSpecifier: (node, state) => writeNode(state, node.local)
 }
 
