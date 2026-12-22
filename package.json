@@ -7,7 +7,8 @@
   "scripts": {
     "test": "node --test $(find test -name '*.js' -not -path 'test/benchmark/*' | sort)",
     "coverage": "node --test --experimental-test-coverage $(find test -name '*.js' -not -path 'test/benchmark/*' | sort)",
-    "benchmark": "node --expose-gc test/benchmark/index.js"
+    "benchmark": "node --expose-gc test/benchmark/index.js",
+    "benchmark:compare": "node test/benchmark/compare.js"
   },
   "engines": {
     "node": ">=20.11.1"

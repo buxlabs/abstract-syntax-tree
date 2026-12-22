@@ -51,16 +51,35 @@ function record(name, value) {
   results[name] = Math.round(value * 1000) / 1000
 }
 
+const onlyParsing = process.argv.includes("--parse")
+
+const members = [
+  (index) => `a${index}, b: c, d: 1, "e": f, 2: g, [h]: i`,
+  (index) => `j: k.l, m: n(), o: p + 1, q: r ? 1 : 2, s: { t${index} }, u: [v]`,
+  (index) => `"w": x.y, "z": { a${index}: b }, [c]: [d], [e]: f || g`,
+  (index) => `h () {}, get i () { return ${index} }, set i (j) {}, async *k () {}, ...l`,
+]
+
+const objects = {
+  "object literals": Array.from({ length: 1000 }, (_, index) => `x = { ${members[index % members.length](index)} }`).join("\n"),
+  "object patterns": Array.from({ length: 1000 }, (_, index) => `var { a${index}, b: c${index}, d: { e${index} }, "f": g${index} = 1, [h]: i${index}, ...j${index} } = k`).join("\n"),
+}
+
+for (const [name, source] of Object.entries(objects)) {
+  record(`${name} parse ms`, time(() => parse(source, { next: true }), 15, 20))
+}
+
 for (const [size, file] of Object.entries(corpora)) {
   const source = read(file)
   const batch = { small: 200, medium: 40, large: 3 }[size]
   const samples = 15
   const options = { next: true }
   const concrete = { next: true, whitespace: true }
-  const tree = parse(source, options)
-  const concreteTree = parse(source, concrete)
   record(`${size} parse ms`, time(() => parse(source, options), samples, batch))
   record(`${size} parse cst ms`, time(() => parse(source, concrete), samples, batch))
+  if (onlyParsing) continue
+  const tree = parse(source, options)
+  const concreteTree = parse(source, concrete)
   record(`${size} generate ms`, time(() => generate(tree), samples, batch))
   record(`${size} generate cst ms`, time(() => generate(concreteTree), samples, batch))
   record(`${size} walk ms`, time(() => walk(tree, () => {}), samples, batch))
@@ -77,14 +96,16 @@ for (const [size, file] of Object.entries(corpora)) {
   }
 }
 
-const modules = {
-  "./foo.js": "import { bar } from './bar.js'\nexport const foo = (baz) => baz + bar\n".concat(
-    Array.from({ length: 300 }, (_, index) => `export function foo${index} (baz) { return baz + ${index} }\n`).join("")
-  ),
-  "./bar.js": "export const bar = 1\n",
+if (!onlyParsing) {
+  const modules = {
+    "./foo.js": "import { bar } from './bar.js'\nexport const foo = (baz) => baz + bar\n".concat(
+      Array.from({ length: 300 }, (_, index) => `export function foo${index} (baz) { return baz + ${index} }\n`).join("")
+    ),
+    "./bar.js": "export const bar = 1\n",
+  }
+  const entry = "import { foo } from './foo.js'\nimport { bar } from './bar.js'\nconsole.log(foo(bar))\n"
+  record("bundle ms", time(() => bundle(entry, { modules }), 15, 10))
 }
-const entry = "import { foo } from './foo.js'\nimport { bar } from './bar.js'\nconsole.log(foo(bar))\n"
-record("bundle ms", time(() => bundle(entry, { modules }), 15, 10))
 
 if (process.argv.includes("--json")) {
   console.log(JSON.stringify(results))

@@ -4296,731 +4296,32 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
   const properties = []
   let destructible = DestructuringKind.None
   let prototypeCount = 0
+  const property = { state: PropertyKind.None, key: null, value: undefined, destructible, isPrototype: false }
 
   context = (context | Context.DisallowIn) ^ Context.DisallowIn
 
   while (parser.getToken() !== Token.RightBrace) {
-    const { tokenValue, tokenStart, currentLocation } = parser
-    const token = parser.getToken()
     const previousDestructible = destructible
 
-    if (token === Token.Ellipsis) {
+    if (parser.getToken() === Token.Ellipsis) {
       properties.push(
-        parseSpreadOrRestElement(
-          parser,
-          context,
-          scope,
-          privateScope,
-          Token.RightBrace,
-          kind,
-          0,
-          inGroup,
-          isPattern,
-          origin
-        )
+        parseSpreadOrRestElement(parser, context, scope, privateScope, Token.RightBrace, kind, 0, inGroup, isPattern, origin)
       )
     } else {
-      let state = PropertyKind.None
-      let key = null
-      let value
-      if (
-        parser.getToken() & Token.IsIdentifier ||
-        parser.getToken() === Token.EscapedReserved ||
-        parser.getToken() === Token.EscapedFutureReserved
-      ) {
-        key = parseIdentifier(parser, context)
+      const { tokenStart } = parser
+      property.state = PropertyKind.None
+      property.key = null
+      property.value = undefined
+      property.destructible = destructible
+      property.isPrototype = false
 
-        if (
-          parser.getToken() === Token.Comma ||
-          parser.getToken() === Token.RightBrace ||
-          parser.getToken() === Token.Assign
-        ) {
-          state |= PropertyKind.Shorthand
+      parseProperty(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
 
-          if (
-            token === Token.EscapedFutureReserved ||
-            (token & Token.IsEscaped && context & Context.InYieldContext && tokenValue === 'yield')
-          ) {
-            parser.report(Errors.InvalidEscapedKeyword)
-          }
+      if (property.isPrototype) prototypeCount++
 
-          if (
-            context & Context.InClass &&
-            !(context & Context.InMethodOrFunction) &&
-            !(context & Context.InArgumentList) &&
-            tokenValue === 'arguments'
-          )
-            throw new ParseError(tokenStart, currentLocation, Errors.InvalidClassFieldArgEval)
-
-          if ((token & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
-            destructible |= DestructuringKind.CannotDestruct
-          } else {
-            validateBindingIdentifier(parser, token, 0)
-          }
-
-          scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
-
-          if (consumeOpt(parser, context | Context.AllowRegExp, Token.Assign)) {
-            destructible |= DestructuringKind.HasToDestruct
-
-            const right = parseExpression(parser, context, privateScope, 1, inGroup, parser.tokenStart)
-
-            destructible |=
-              (parser.destructible & DestructuringKind.Yield ? DestructuringKind.Yield : 0) |
-              (parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0)
-
-            value = parser.finishNode(
-              {
-                type: 'AssignmentPattern',
-                left: parser.cloneIdentifier(key),
-                right
-              },
-              tokenStart
-            )
-          } else {
-            destructible |=
-              ((token & Token.Type) === (Token.AwaitKeyword & Token.Type) ? DestructuringKind.Await : 0) |
-              (token === Token.EscapedReserved ? DestructuringKind.CannotDestruct : 0)
-            value = parser.cloneIdentifier(key)
-          }
-        } else if (consumeOpt(parser, context | Context.AllowRegExp, Token.Colon)) {
-          const { tokenStart, currentLocation } = parser
-
-          if (tokenValue === '__proto__') prototypeCount++
-
-          if (parser.getToken() & Token.IsIdentifier) {
-            const tokenAfterColon = parser.getToken()
-            const valueAfterColon = parser.tokenValue
-
-            value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
-
-            const token = parser.getToken()
-
-            value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (token === Token.Assign || token === Token.RightBrace || token === Token.Comma) {
-                destructible |= parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0
-                if (parser.assignable & AssignmentTargetKind.Invalid) {
-                  destructible |= DestructuringKind.CannotDestruct
-                } else if ((tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier) {
-                  scope?.addVarOrBlock(valueAfterColon, kind, tokenStart, currentLocation, origin)
-                }
-              } else {
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            } else if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) {
-                destructible |= DestructuringKind.CannotDestruct
-              } else if (token !== Token.Assign) {
-                destructible |= DestructuringKind.Assignable
-              } else {
-                scope?.addVarOrBlock(valueAfterColon, kind, tokenStart, currentLocation, origin)
-              }
-              value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-            } else {
-              destructible |= DestructuringKind.CannotDestruct
-              if (startsBinaryOperator(parser)) {
-                value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
-              }
-              if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
-                value = parseConditionalExpression(parser, context, privateScope, value, tokenStart)
-              }
-            }
-          } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
-            value =
-              parser.getToken() === Token.LeftBracket
-                ? parseArrayExpressionOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-                : parseObjectLiteralOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-
-            destructible = parser.destructible
-
-            parser.assignable =
-              destructible & DestructuringKind.CannotDestruct
-                ? AssignmentTargetKind.Invalid
-                : AssignmentTargetKind.Simple
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
-            } else if (parser.destructible & DestructuringKind.HasToDestruct) {
-              parser.report(Errors.InvalidDestructuringTarget)
-            } else {
-              value = parseMemberOrUpdateExpression(
-                parser,
-                context,
-                privateScope,
-                value,
-                inGroup,
-                0,
-                tokenStart
-              )
-
-              destructible =
-                parser.assignable & AssignmentTargetKind.Invalid
-                  ? DestructuringKind.CannotDestruct
-                  : DestructuringKind.Assignable
-
-              if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
-                value = parseAssignmentExpressionOrPattern(
-                  parser,
-                  context,
-                  privateScope,
-                  inGroup,
-                  isPattern,
-                  tokenStart,
-                  value
-                )
-              } else {
-                if (startsBinaryOperator(parser)) {
-                  value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
-                }
-                if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
-                  value = parseConditionalExpression(parser, context, privateScope, value, tokenStart)
-                }
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            }
-          } else {
-            value = parseLeftHandSideExpression(
-              parser,
-              context,
-              privateScope,
-              1,
-              inGroup,
-              1,
-              context & Context.DisallowIn ? 0 : 1
-            )
-
-            destructible |=
-              parser.assignable & AssignmentTargetKind.Simple
-                ? DestructuringKind.Assignable
-                : DestructuringKind.CannotDestruct
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
-            } else {
-              value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-              destructible =
-                parser.assignable & AssignmentTargetKind.Invalid
-                  ? DestructuringKind.CannotDestruct
-                  : DestructuringKind.Assignable
-
-              if (parser.getToken() !== Token.Comma && token !== Token.RightBrace) {
-                if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
-                value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-              }
-            }
-          }
-        } else if (parser.getToken() === Token.LeftBracket) {
-          validatePropertyModifier(parser, token)
-          destructible |= DestructuringKind.CannotDestruct
-          if (token === Token.AsyncKeyword) state |= PropertyKind.Async
-
-          state |=
-            (token === Token.GetKeyword
-              ? PropertyKind.Getter
-              : token === Token.SetKeyword
-                ? PropertyKind.Setter
-                : PropertyKind.Method) | PropertyKind.Computed
-
-          key = parseComputedPropertyName(parser, context, privateScope, inGroup)
-          destructible |= parser.assignable
-
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if (parser.getToken() & Token.IsIdentifier) {
-          destructible |= DestructuringKind.CannotDestruct
-          if (token === Token.EscapedReserved) parser.report(Errors.InvalidEscapedKeyword)
-          validatePropertyModifier(parser, token)
-          if (token === Token.AsyncKeyword) {
-            state |= PropertyKind.Async | PropertyKind.Method
-          } else if (token === Token.GetKeyword) {
-            state |= PropertyKind.Getter
-          } else {
-            state |= PropertyKind.Setter
-          }
-          key = parseIdentifier(parser, context)
-
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
-          destructible |= DestructuringKind.CannotDestruct
-          state |= PropertyKind.Method
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if (parser.getToken() === Token.Multiply) {
-          destructible |= DestructuringKind.CannotDestruct
-
-          if (token === Token.GetKeyword) {
-            parser.report(Errors.InvalidGeneratorGetter)
-          } else if (token === Token.SetKeyword) {
-            parser.report(Errors.InvalidGeneratorSetter)
-          } else if (token !== Token.AsyncKeyword) {
-            parser.report(Errors.UnexpectedToken, KeywordDescTable[Token.Multiply & Token.Type])
-          } else if (parser.flags & Flags.NewLine) {
-            parser.report(Errors.AsyncRestrictedProd)
-          }
-
-          nextToken(parser, context)
-
-          state |=
-            PropertyKind.Generator | PropertyKind.Method | (token === Token.AsyncKeyword ? PropertyKind.Async : 0)
-
-          if (parser.getToken() & Token.IsIdentifier) {
-            key = parseIdentifier(parser, context)
-          } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
-            key = parseLiteral(parser, context)
-          } else if (parser.getToken() === Token.LeftBracket) {
-            state |= PropertyKind.Computed
-            key = parseComputedPropertyName(parser, context, privateScope, inGroup)
-            destructible |= parser.assignable
-          } else {
-            parser.report(Errors.UnexpectedToken, KeywordDescTable[parser.getToken() & Token.Type])
-          }
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
-          validatePropertyModifier(parser, token)
-          if (token === Token.AsyncKeyword) state |= PropertyKind.Async
-
-          state |=
-            token === Token.GetKeyword
-              ? PropertyKind.Getter
-              : token === Token.SetKeyword
-                ? PropertyKind.Setter
-                : PropertyKind.Method
-
-          destructible |= DestructuringKind.CannotDestruct
-
-          key = parseLiteral(parser, context)
-
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else {
-          parser.report(Errors.UnexpectedCharAfterObjLit)
-        }
-      } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
-        key = parseLiteral(parser, context)
-
-        if (parser.getToken() === Token.Colon) {
-          consume(parser, context | Context.AllowRegExp, Token.Colon)
-
-          const { tokenStart } = parser
-
-          if (tokenValue === '__proto__') prototypeCount++
-
-          if (parser.getToken() & Token.IsIdentifier) {
-            value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
-
-            const { tokenValue: valueAfterColon, tokenStart: start, currentLocation } = parser
-            const token = parser.getToken()
-
-            value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (token === Token.Assign || token === Token.RightBrace || token === Token.Comma) {
-                if (parser.assignable & AssignmentTargetKind.Invalid) {
-                  destructible |= DestructuringKind.CannotDestruct
-                } else {
-                  scope?.addVarOrBlock(valueAfterColon, kind, start, currentLocation, origin)
-                }
-              } else {
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            } else if (parser.getToken() === Token.Assign) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) {
-                destructible |= DestructuringKind.CannotDestruct
-              } else if (token !== Token.Assign) {
-                destructible |= DestructuringKind.Assignable
-              } else {
-                scope?.addVarOrBlock(valueAfterColon, kind, start, currentLocation, origin)
-              }
-              value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-            } else {
-              destructible |= DestructuringKind.CannotDestruct
-              value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-            }
-          } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
-            value =
-              parser.getToken() === Token.LeftBracket
-                ? parseArrayExpressionOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-                : parseObjectLiteralOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-
-            destructible = parser.destructible
-
-            parser.assignable =
-              destructible & DestructuringKind.CannotDestruct
-                ? AssignmentTargetKind.Invalid
-                : AssignmentTargetKind.Simple
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) {
-                destructible |= DestructuringKind.CannotDestruct
-              }
-            } else if ((parser.destructible & DestructuringKind.HasToDestruct) !== DestructuringKind.HasToDestruct) {
-              value = parseMemberOrUpdateExpression(
-                parser,
-                context,
-                privateScope,
-                value,
-                inGroup,
-                0,
-                tokenStart
-              )
-              destructible =
-                parser.assignable & AssignmentTargetKind.Invalid
-                  ? DestructuringKind.CannotDestruct
-                  : DestructuringKind.Assignable
-
-              if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
-                value = parseAssignmentExpressionOrPattern(
-                  parser,
-                  context,
-                  privateScope,
-                  inGroup,
-                  isPattern,
-                  tokenStart,
-                  value
-                )
-              } else {
-                if (startsBinaryOperator(parser)) {
-                  value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
-                }
-                if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
-                  value = parseConditionalExpression(parser, context, privateScope, value, tokenStart)
-                }
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            }
-          } else {
-            value = parseLeftHandSideExpression(
-              parser,
-              context,
-              privateScope,
-              1,
-              0,
-              1,
-              context & Context.DisallowIn ? 0 : 1
-            )
-
-            destructible |=
-              parser.assignable & AssignmentTargetKind.Simple
-                ? DestructuringKind.Assignable
-                : DestructuringKind.CannotDestruct
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) {
-                destructible |= DestructuringKind.CannotDestruct
-              }
-            } else {
-              value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-              destructible =
-                parser.assignable & AssignmentTargetKind.Simple
-                  ? DestructuringKind.Assignable
-                  : DestructuringKind.CannotDestruct
-
-              if (parser.getToken() !== Token.Comma && parser.getToken() !== Token.RightBrace) {
-                if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
-                value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-              }
-            }
-          }
-        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
-          state |= PropertyKind.Method
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-          destructible = DestructuringKind.CannotDestruct
-        } else {
-          parser.report(Errors.InvalidObjLitKey)
-        }
-      } else if (parser.getToken() === Token.LeftBracket) {
-        key = parseComputedPropertyName(parser, context, privateScope, inGroup)
-
-        destructible |= parser.destructible & DestructuringKind.Yield ? DestructuringKind.Yield : 0
-
-        state |= PropertyKind.Computed
-
-        if (parser.getToken() === Token.Colon) {
-          nextToken(parser, context | Context.AllowRegExp)
-
-          const { tokenStart, tokenValue, currentLocation } = parser
-          const tokenAfterColon = parser.getToken()
-
-          if (parser.getToken() & Token.IsIdentifier) {
-            value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
-
-            const token = parser.getToken()
-
-            value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-            if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
-              destructible |=
-                parser.assignable & AssignmentTargetKind.Simple
-                  ? token === Token.Assign
-                    ? 0
-                    : DestructuringKind.Assignable
-                  : DestructuringKind.CannotDestruct
-              if (
-                parser.assignable & AssignmentTargetKind.Simple &&
-                token === Token.Assign &&
-                (tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier
-              ) {
-                scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
-              }
-              value = parseAssignmentExpressionOrPattern(
-                parser,
-                context,
-                privateScope,
-                inGroup,
-                isPattern,
-                tokenStart,
-                value
-              )
-            } else if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (token === Token.Assign || token === Token.RightBrace || token === Token.Comma) {
-                if (parser.assignable & AssignmentTargetKind.Invalid) {
-                  destructible |= DestructuringKind.CannotDestruct
-                } else if ((tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier) {
-                  scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
-                }
-              } else {
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            } else {
-              destructible |= DestructuringKind.CannotDestruct
-              value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-            }
-          } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
-            value =
-              parser.getToken() === Token.LeftBracket
-                ? parseArrayExpressionOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-                : parseObjectLiteralOrPattern(
-                    parser,
-                    context,
-                    scope,
-                    privateScope,
-                    0,
-                    inGroup,
-                    isPattern,
-                    kind,
-                    origin
-                  )
-
-            destructible = parser.destructible
-
-            parser.assignable =
-              destructible & DestructuringKind.CannotDestruct
-                ? AssignmentTargetKind.Invalid
-                : AssignmentTargetKind.Simple
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
-            } else if (destructible & DestructuringKind.HasToDestruct) {
-              parser.report(Errors.InvalidShorthandPropInit)
-            } else {
-              value = parseMemberOrUpdateExpression(
-                parser,
-                context,
-                privateScope,
-                value,
-                inGroup,
-                0,
-                tokenStart
-              )
-
-              destructible =
-                parser.assignable & AssignmentTargetKind.Invalid
-                  ? destructible | DestructuringKind.CannotDestruct
-                  : DestructuringKind.Assignable
-
-              if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
-                if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
-                value = parseAssignmentExpressionOrPattern(
-                  parser,
-                  context,
-                  privateScope,
-                  inGroup,
-                  isPattern,
-                  tokenStart,
-                  value
-                )
-              } else {
-                if (startsBinaryOperator(parser)) {
-                  value = parseBinaryExpression(parser, context, privateScope, 1, tokenStart, 4, token, value)
-                }
-                if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
-                  value = parseConditionalExpression(parser, context, privateScope, value, tokenStart)
-                }
-                destructible |=
-                  parser.assignable & AssignmentTargetKind.Simple
-                    ? DestructuringKind.Assignable
-                    : DestructuringKind.CannotDestruct
-              }
-            }
-          } else {
-            value = parseLeftHandSideExpression(
-              parser,
-              context,
-              privateScope,
-              1,
-              0,
-              1,
-              context & Context.DisallowIn ? 0 : 1
-            )
-
-            destructible |=
-              parser.assignable & AssignmentTargetKind.Simple
-                ? DestructuringKind.Assignable
-                : DestructuringKind.CannotDestruct
-
-            if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace) {
-              if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
-            } else {
-              value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
-
-              destructible =
-                parser.assignable & AssignmentTargetKind.Simple
-                  ? DestructuringKind.Assignable
-                  : DestructuringKind.CannotDestruct
-
-              if (parser.getToken() !== Token.Comma && parser.getToken() !== Token.RightBrace) {
-                if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
-                value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
-              }
-            }
-          }
-        } else if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
-          state |= PropertyKind.Method
-
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-
-          destructible = DestructuringKind.CannotDestruct
-        } else {
-          parser.report(Errors.InvalidComputedPropName)
-        }
-      } else if (token === Token.Multiply) {
-        consume(parser, context | Context.AllowRegExp, Token.Multiply)
-
-        state |= PropertyKind.Generator
-
-        if (parser.getToken() & Token.IsIdentifier) {
-          const token = parser.getToken()
-
-          key = parseIdentifier(parser, context)
-
-          state |= PropertyKind.Method
-
-          if (parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)) {
-            destructible |= DestructuringKind.CannotDestruct
-            value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-          } else {
-            throw new ParseError(
-              parser.tokenStart,
-              parser.currentLocation,
-              token === Token.AsyncKeyword
-                ? Errors.InvalidAsyncGetter
-                : token === Token.GetKeyword || parser.getToken() === Token.SetKeyword
-                  ? Errors.InvalidGetSetGenerator
-                  : Errors.InvalidGenMethodShorthand,
-              KeywordDescTable[token & Token.Type]
-            )
-          }
-        } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
-          destructible |= DestructuringKind.CannotDestruct
-          key = parseLiteral(parser, context)
-          state |= PropertyKind.Method
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else if (parser.getToken() === Token.LeftBracket) {
-          destructible |= DestructuringKind.CannotDestruct
-          state |= PropertyKind.Computed | PropertyKind.Method
-          key = parseComputedPropertyName(parser, context, privateScope, inGroup)
-          value = parseMethodDefinition(parser, context, privateScope, state, inGroup, parser.tokenStart)
-        } else {
-          parser.report(Errors.InvalidObjLitKeyStar)
-        }
-      } else {
-        parser.report(Errors.UnexpectedToken, KeywordDescTable[token & Token.Type])
-      }
-
-      destructible |= parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0
-
+      destructible = property.destructible | (parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0)
       parser.destructible = destructible
-
-      properties.push(
-        parser.finishNode(
-          {
-            type: 'Property',
-            key: key,
-            value,
-            kind: !(state & PropertyKind.GetSet) ? 'init' : state & PropertyKind.Setter ? 'set' : 'get',
-            computed: (state & PropertyKind.Computed) > 0,
-            method: (state & PropertyKind.Method) > 0,
-            shorthand: (state & PropertyKind.Shorthand) > 0
-          },
-          tokenStart
-        )
-      )
+      properties.push(finishProperty(parser, property, tokenStart))
     }
 
     destructible |= previousDestructible | parser.destructible
@@ -5041,21 +4342,513 @@ function parseObjectLiteralOrPattern (parser, context, scope, privateScope, skip
   )
 
   if (!skipInitializer && parser.getToken() & Token.IsAssignOp) {
-    return parseArrayOrObjectAssignmentPattern(
-      parser,
-      context,
-      privateScope,
-      destructible,
-      inGroup,
-      isPattern,
-      start,
-      node
-    )
+    return parseArrayOrObjectAssignmentPattern(parser, context, privateScope, destructible, inGroup, isPattern, start, node)
   }
 
   parser.destructible = destructible
 
   return node
+}
+
+function finishProperty (parser, { state, key, value }, start) {
+  return parser.finishNode(
+    {
+      type: 'Property',
+      key,
+      value,
+      kind: !(state & PropertyKind.GetSet) ? 'init' : state & PropertyKind.Setter ? 'set' : 'get',
+      computed: (state & PropertyKind.Computed) > 0,
+      method: (state & PropertyKind.Method) > 0,
+      shorthand: (state & PropertyKind.Shorthand) > 0
+    },
+    start
+  )
+}
+
+function parseProperty (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const token = parser.getToken()
+
+  if (token & Token.IsIdentifier || token === Token.EscapedReserved || token === Token.EscapedFutureReserved) {
+    parseNamedProperty(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if ((token & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
+    parseLiteralProperty(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if (token === Token.LeftBracket) {
+    parseComputedProperty(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if (token === Token.Multiply) {
+    parseGeneratorProperty(parser, context, privateScope, inGroup, property)
+  } else {
+    parser.report(Errors.UnexpectedToken, KeywordDescTable[token & Token.Type])
+  }
+}
+
+function startsMethod (parser) {
+  return parser.getToken() === Token.LeftParen || (parser.typescript && parser.getToken() === Token.LessThan)
+}
+
+function parseMethodValue (parser, context, privateScope, inGroup, property) {
+  property.value = parseMethodDefinition(parser, context, privateScope, property.state, inGroup, parser.tokenStart)
+}
+
+function parseNamedProperty (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const { tokenValue, tokenStart, currentLocation } = parser
+  const token = parser.getToken()
+
+  property.key = parseIdentifier(parser, context)
+
+  if (parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace || parser.getToken() === Token.Assign) {
+    validateShorthandName(parser, context, token, tokenValue, tokenStart, currentLocation)
+    scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
+    parseShorthandValue(parser, context, privateScope, inGroup, token, tokenStart, property)
+  } else if (consumeOpt(parser, context | Context.AllowRegExp, Token.Colon)) {
+    property.isPrototype = tokenValue === '__proto__'
+    parseValueAfterNamedKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else {
+    parseModifiedMethod(parser, context, privateScope, inGroup, token, property)
+  }
+}
+
+function validateShorthandName (parser, context, token, tokenValue, tokenStart, currentLocation) {
+  if (
+    token === Token.EscapedFutureReserved ||
+    (token & Token.IsEscaped && context & Context.InYieldContext && tokenValue === 'yield')
+  ) {
+    parser.report(Errors.InvalidEscapedKeyword)
+  }
+
+  if (
+    context & Context.InClass &&
+    !(context & Context.InMethodOrFunction) &&
+    !(context & Context.InArgumentList) &&
+    tokenValue === 'arguments'
+  )
+    throw new ParseError(tokenStart, currentLocation, Errors.InvalidClassFieldArgEval)
+
+  if ((token & Token.IsEvalOrArguments) !== Token.IsEvalOrArguments) validateBindingIdentifier(parser, token, 0)
+}
+
+function parseShorthandValue (parser, context, privateScope, inGroup, token, start, property) {
+  property.state |= PropertyKind.Shorthand
+
+  if ((token & Token.IsEvalOrArguments) === Token.IsEvalOrArguments) {
+    property.destructible |= DestructuringKind.CannotDestruct
+  }
+
+  if (consumeOpt(parser, context | Context.AllowRegExp, Token.Assign)) {
+    property.destructible |= DestructuringKind.HasToDestruct
+
+    const right = parseExpression(parser, context, privateScope, 1, inGroup, parser.tokenStart)
+
+    property.destructible |=
+      (parser.destructible & DestructuringKind.Yield ? DestructuringKind.Yield : 0) |
+      (parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0)
+
+    property.value = parser.finishNode(
+      { type: 'AssignmentPattern', left: parser.cloneIdentifier(property.key), right },
+      start
+    )
+  } else {
+    property.destructible |=
+      ((token & Token.Type) === (Token.AwaitKeyword & Token.Type) ? DestructuringKind.Await : 0) |
+      (token === Token.EscapedReserved ? DestructuringKind.CannotDestruct : 0)
+    property.value = parser.cloneIdentifier(property.key)
+  }
+}
+
+function modifierState (token) {
+  if (token === Token.GetKeyword) return PropertyKind.Getter
+  if (token === Token.SetKeyword) return PropertyKind.Setter
+  return PropertyKind.Method
+}
+
+function parseModifiedMethod (parser, context, privateScope, inGroup, token, property) {
+  if (parser.getToken() === Token.LeftBracket) {
+    validatePropertyModifier(parser, token)
+    property.destructible |= DestructuringKind.CannotDestruct
+    if (token === Token.AsyncKeyword) property.state |= PropertyKind.Async
+    property.state |= modifierState(token) | PropertyKind.Computed
+    property.key = parseComputedPropertyName(parser, context, privateScope, inGroup)
+    property.destructible |= parser.assignable
+  } else if (parser.getToken() & Token.IsIdentifier) {
+    property.destructible |= DestructuringKind.CannotDestruct
+    if (token === Token.EscapedReserved) parser.report(Errors.InvalidEscapedKeyword)
+    validatePropertyModifier(parser, token)
+    if (token === Token.AsyncKeyword) {
+      property.state |= PropertyKind.Async | PropertyKind.Method
+    } else if (token === Token.GetKeyword) {
+      property.state |= PropertyKind.Getter
+    } else {
+      property.state |= PropertyKind.Setter
+    }
+    property.key = parseIdentifier(parser, context)
+  } else if (startsMethod(parser)) {
+    property.destructible |= DestructuringKind.CannotDestruct
+    property.state |= PropertyKind.Method
+  } else if (parser.getToken() === Token.Multiply) {
+    parseAsyncGeneratorKey(parser, context, privateScope, inGroup, token, property)
+  } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
+    validatePropertyModifier(parser, token)
+    if (token === Token.AsyncKeyword) property.state |= PropertyKind.Async
+    property.state |= modifierState(token)
+    property.destructible |= DestructuringKind.CannotDestruct
+    property.key = parseLiteral(parser, context)
+  } else {
+    parser.report(Errors.UnexpectedCharAfterObjLit)
+  }
+
+  parseMethodValue(parser, context, privateScope, inGroup, property)
+}
+
+function validateGeneratorModifier (parser, token) {
+  if (token === Token.GetKeyword) {
+    parser.report(Errors.InvalidGeneratorGetter)
+  } else if (token === Token.SetKeyword) {
+    parser.report(Errors.InvalidGeneratorSetter)
+  } else if (token !== Token.AsyncKeyword) {
+    parser.report(Errors.UnexpectedToken, KeywordDescTable[Token.Multiply & Token.Type])
+  } else if (parser.flags & Flags.NewLine) {
+    parser.report(Errors.AsyncRestrictedProd)
+  }
+}
+
+function parseAsyncGeneratorKey (parser, context, privateScope, inGroup, token, property) {
+  property.destructible |= DestructuringKind.CannotDestruct
+
+  validateGeneratorModifier(parser, token)
+  nextToken(parser, context)
+
+  property.state |= PropertyKind.Generator | PropertyKind.Method | (token === Token.AsyncKeyword ? PropertyKind.Async : 0)
+
+  if (parser.getToken() & Token.IsIdentifier) {
+    property.key = parseIdentifier(parser, context)
+  } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
+    property.key = parseLiteral(parser, context)
+  } else if (parser.getToken() === Token.LeftBracket) {
+    property.state |= PropertyKind.Computed
+    property.key = parseComputedPropertyName(parser, context, privateScope, inGroup)
+    property.destructible |= parser.assignable
+  } else {
+    parser.report(Errors.UnexpectedToken, KeywordDescTable[parser.getToken() & Token.Type])
+  }
+}
+
+function parseLiteralProperty (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const { tokenValue } = parser
+
+  property.key = parseLiteral(parser, context)
+
+  if (parser.getToken() === Token.Colon) {
+    consume(parser, context | Context.AllowRegExp, Token.Colon)
+    property.isPrototype = tokenValue === '__proto__'
+    parseValueAfterLiteralKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if (startsMethod(parser)) {
+    property.state |= PropertyKind.Method
+    parseMethodValue(parser, context, privateScope, inGroup, property)
+    property.destructible = DestructuringKind.CannotDestruct
+  } else {
+    parser.report(Errors.InvalidObjLitKey)
+  }
+}
+
+function parseComputedProperty (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  property.key = parseComputedPropertyName(parser, context, privateScope, inGroup)
+  property.destructible |= parser.destructible & DestructuringKind.Yield ? DestructuringKind.Yield : 0
+  property.state |= PropertyKind.Computed
+
+  if (parser.getToken() === Token.Colon) {
+    nextToken(parser, context | Context.AllowRegExp)
+    parseValueAfterComputedKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if (startsMethod(parser)) {
+    property.state |= PropertyKind.Method
+    parseMethodValue(parser, context, privateScope, inGroup, property)
+    property.destructible = DestructuringKind.CannotDestruct
+  } else {
+    parser.report(Errors.InvalidComputedPropName)
+  }
+}
+
+function parseGeneratorProperty (parser, context, privateScope, inGroup, property) {
+  consume(parser, context | Context.AllowRegExp, Token.Multiply)
+
+  property.state |= PropertyKind.Generator
+
+  if (parser.getToken() & Token.IsIdentifier) {
+    const token = parser.getToken()
+
+    property.key = parseIdentifier(parser, context)
+
+    if (!startsMethod(parser)) throwInvalidGenerator(parser, token)
+  } else if ((parser.getToken() & Token.IsStringOrNumber) === Token.IsStringOrNumber) {
+    property.key = parseLiteral(parser, context)
+  } else if (parser.getToken() === Token.LeftBracket) {
+    property.state |= PropertyKind.Computed
+    property.key = parseComputedPropertyName(parser, context, privateScope, inGroup)
+  } else {
+    parser.report(Errors.InvalidObjLitKeyStar)
+  }
+
+  property.destructible |= DestructuringKind.CannotDestruct
+  property.state |= PropertyKind.Method
+  parseMethodValue(parser, context, privateScope, inGroup, property)
+}
+
+function throwInvalidGenerator (parser, token) {
+  throw new ParseError(
+    parser.tokenStart,
+    parser.currentLocation,
+    token === Token.AsyncKeyword
+      ? Errors.InvalidAsyncGetter
+      : token === Token.GetKeyword || parser.getToken() === Token.SetKeyword
+        ? Errors.InvalidGetSetGenerator
+        : Errors.InvalidGenMethodShorthand,
+    KeywordDescTable[token & Token.Type]
+  )
+}
+
+function endsProperty (parser) {
+  return parser.getToken() === Token.Comma || parser.getToken() === Token.RightBrace
+}
+
+function endsTarget (token) {
+  return token === Token.Assign || token === Token.RightBrace || token === Token.Comma
+}
+
+function targetKind (parser) {
+  return parser.assignable & AssignmentTargetKind.Simple
+    ? DestructuringKind.Assignable
+    : DestructuringKind.CannotDestruct
+}
+
+function parseValueAfterNamedKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  if (parser.getToken() & Token.IsIdentifier) {
+    parseIdentifierAfterNamedKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
+    parsePatternValue(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, Errors.InvalidDestructuringTarget, false, property)
+  } else {
+    parseOtherValue(parser, context, privateScope, inGroup, isPattern, true, property)
+  }
+}
+
+function parseValueAfterLiteralKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  if (parser.getToken() & Token.IsIdentifier) {
+    parseIdentifierAfterLiteralKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
+    parsePatternValue(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, null, false, property)
+  } else {
+    parseOtherValue(parser, context, privateScope, inGroup, isPattern, false, property)
+  }
+}
+
+function parseValueAfterComputedKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  if (parser.getToken() & Token.IsIdentifier) {
+    parseIdentifierAfterComputedKey(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property)
+  } else if ((parser.getToken() & Token.IsPatternStart) === Token.IsPatternStart) {
+    parsePatternValue(parser, context, scope, privateScope, inGroup, isPattern, kind, origin, Errors.InvalidShorthandPropInit, true, property)
+  } else {
+    parseOtherValue(parser, context, privateScope, inGroup, isPattern, false, property)
+  }
+}
+
+function parseIdentifierAfterNamedKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const { tokenStart, tokenValue, currentLocation } = parser
+  const tokenAfterColon = parser.getToken()
+
+  let value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
+
+  const token = parser.getToken()
+
+  value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
+
+  if (endsProperty(parser)) {
+    if (endsTarget(token)) {
+      property.destructible |= parser.destructible & DestructuringKind.Await ? DestructuringKind.Await : 0
+      if (parser.assignable & AssignmentTargetKind.Invalid) {
+        property.destructible |= DestructuringKind.CannotDestruct
+      } else if ((tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier) {
+        scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
+      }
+    } else {
+      property.destructible |= targetKind(parser)
+    }
+  } else if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
+    if (parser.assignable & AssignmentTargetKind.Invalid) {
+      property.destructible |= DestructuringKind.CannotDestruct
+    } else if (token !== Token.Assign) {
+      property.destructible |= DestructuringKind.Assignable
+    } else {
+      scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
+    }
+    value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+  } else {
+    property.destructible |= DestructuringKind.CannotDestruct
+    value = parseOperators(parser, context, privateScope, token, tokenStart, value)
+  }
+
+  property.value = value
+}
+
+function parseIdentifierAfterLiteralKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const { tokenStart } = parser
+
+  let value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
+
+  const { tokenValue: valueAfterColon, tokenStart: start, currentLocation } = parser
+  const token = parser.getToken()
+
+  value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
+
+  if (endsProperty(parser)) {
+    if (!endsTarget(token)) {
+      property.destructible |= targetKind(parser)
+    } else if (parser.assignable & AssignmentTargetKind.Invalid) {
+      property.destructible |= DestructuringKind.CannotDestruct
+    } else {
+      scope?.addVarOrBlock(valueAfterColon, kind, start, currentLocation, origin)
+    }
+  } else if (parser.getToken() === Token.Assign) {
+    if (parser.assignable & AssignmentTargetKind.Invalid) {
+      property.destructible |= DestructuringKind.CannotDestruct
+    } else if (token !== Token.Assign) {
+      property.destructible |= DestructuringKind.Assignable
+    } else {
+      scope?.addVarOrBlock(valueAfterColon, kind, start, currentLocation, origin)
+    }
+    value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+  } else {
+    property.destructible |= DestructuringKind.CannotDestruct
+    value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+  }
+
+  property.value = value
+}
+
+function parseIdentifierAfterComputedKey (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, property) {
+  const { tokenStart, tokenValue, currentLocation } = parser
+  const tokenAfterColon = parser.getToken()
+
+  let value = parsePrimaryExpression(parser, context, privateScope, 0, 1, inGroup, 1, tokenStart)
+
+  const token = parser.getToken()
+
+  value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
+
+  if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
+    property.destructible |=
+      parser.assignable & AssignmentTargetKind.Simple
+        ? token === Token.Assign
+          ? 0
+          : DestructuringKind.Assignable
+        : DestructuringKind.CannotDestruct
+    if (
+      parser.assignable & AssignmentTargetKind.Simple &&
+      token === Token.Assign &&
+      (tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier
+    ) {
+      scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
+    }
+    value = parseAssignmentExpressionOrPattern(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+  } else if (endsProperty(parser)) {
+    if (!endsTarget(token)) {
+      property.destructible |= targetKind(parser)
+    } else if (parser.assignable & AssignmentTargetKind.Invalid) {
+      property.destructible |= DestructuringKind.CannotDestruct
+    } else if ((tokenAfterColon & Token.IsIdentifier) === Token.IsIdentifier) {
+      scope?.addVarOrBlock(tokenValue, kind, tokenStart, currentLocation, origin)
+    }
+  } else {
+    property.destructible |= DestructuringKind.CannotDestruct
+    value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+  }
+
+  property.value = value
+}
+
+function parseOperators (parser, context, privateScope, token, start, value) {
+  if (startsBinaryOperator(parser)) {
+    value = parseBinaryExpression(parser, context, privateScope, 1, start, 4, token, value)
+  }
+  if (consumeOpt(parser, context | Context.AllowRegExp, Token.QuestionMark)) {
+    value = parseConditionalExpression(parser, context, privateScope, value, start)
+  }
+  return value
+}
+
+function parsePatternValue (parser, context, scope, privateScope, inGroup, isPattern, kind, origin, initializerError, isComputed, property) {
+  const { tokenStart } = parser
+  const token = parser.getToken()
+  const parsePattern = token === Token.LeftBracket ? parseArrayExpressionOrPattern : parseObjectLiteralOrPattern
+
+  let value = parsePattern(parser, context, scope, privateScope, 0, inGroup, isPattern, kind, origin)
+
+  let destructible = parser.destructible
+
+  parser.assignable =
+    destructible & DestructuringKind.CannotDestruct
+      ? AssignmentTargetKind.Invalid
+      : AssignmentTargetKind.Simple
+
+  if (endsProperty(parser)) {
+    if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
+  } else if (destructible & DestructuringKind.HasToDestruct) {
+    if (initializerError !== null) parser.report(initializerError)
+  } else {
+    value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
+
+    const kept = isComputed ? destructible : DestructuringKind.None
+    destructible =
+      parser.assignable & AssignmentTargetKind.Invalid
+        ? kept | DestructuringKind.CannotDestruct
+        : DestructuringKind.Assignable
+
+    if ((parser.getToken() & Token.IsAssignOp) === Token.IsAssignOp) {
+      if (isComputed && parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
+      value = parseAssignmentExpressionOrPattern(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+    } else {
+      value = parseOperators(parser, context, privateScope, token, tokenStart, value)
+      destructible |= targetKind(parser)
+    }
+  }
+
+  property.value = value
+  property.destructible = destructible
+}
+
+function parseOtherValue (parser, context, privateScope, inGroup, isPattern, isNamed, property) {
+  const { tokenStart } = parser
+
+  let value = parseLeftHandSideExpression(
+    parser,
+    context,
+    privateScope,
+    1,
+    isNamed ? inGroup : 0,
+    1,
+    context & Context.DisallowIn ? 0 : 1
+  )
+
+  let destructible = property.destructible | targetKind(parser)
+
+  if (endsProperty(parser)) {
+    if (parser.assignable & AssignmentTargetKind.Invalid) destructible |= DestructuringKind.CannotDestruct
+  } else {
+    value = parseMemberOrUpdateExpression(parser, context, privateScope, value, inGroup, 0, tokenStart)
+
+    if (isNamed) {
+      destructible =
+        parser.assignable & AssignmentTargetKind.Invalid
+          ? DestructuringKind.CannotDestruct
+          : DestructuringKind.Assignable
+    } else {
+      destructible = targetKind(parser)
+    }
+
+    if (parser.getToken() !== Token.Comma && (isNamed || parser.getToken() !== Token.RightBrace)) {
+      if (parser.getToken() !== Token.Assign) destructible |= DestructuringKind.CannotDestruct
+      value = parseAssignmentExpression(parser, context, privateScope, inGroup, isPattern, tokenStart, value)
+    }
+  }
+
+  property.value = value
+  property.destructible = destructible
 }
 
 function parseMethodFormals (parser, context, scope, privateScope, kind, type, inGroup) {

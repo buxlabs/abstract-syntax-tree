@@ -216,12 +216,20 @@ class Parser {
   }
 
   cloneIdentifier (original) {
-    return structuredClone(original)
+    return copyOf(original)
   }
 
   cloneStringLiteral (original) {
-    return structuredClone(original)
+    return copyOf(original)
   }
+}
+
+function copyOf (value) {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(copyOf)
+  const copy = {}
+  for (const key in value) copy[key] = copyOf(value[key])
+  return copy
 }
 
 function pushComment (comments, options) {
