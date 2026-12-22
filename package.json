@@ -1,7 +1,7 @@
 {
   "name": "abstract-syntax-tree",
   "version": "3.2.0",
-  "description": "abstract syntax tree",
+  "description": "Parse, search, transform and generate JavaScript and TypeScript, with no dependencies",
   "main": "index.js",
   "types": "index.d.ts",
   "scripts": {
@@ -18,8 +18,18 @@
   },
   "keywords": [
     "abstract syntax tree",
+    "ast",
     "javascript",
-    "ast"
+    "typescript",
+    "jsx",
+    "estree",
+    "parser",
+    "code generator",
+    "codemod",
+    "transform",
+    "static analysis",
+    "scope analysis",
+    "bundler"
   ],
   "author": "Emil Ajdyna <emil@ajdyna.com>",
   "license": "MIT",
