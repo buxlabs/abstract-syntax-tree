@@ -1,6 +1,6 @@
 const { describe } = require('./describe')
 const { createPositioner, createCleaner } = require('./positions')
-const { readTrivia } = require('./trivia')
+const { readSpacing } = require('./readSpacing')
 
 const typesWithoutSpacing = new Set([
   'Identifier',
@@ -39,7 +39,7 @@ function childrenOf (node) {
       children.push({ key, node: value, start: value.start, end: value.end })
     }
   }
-  return children.sort((left, right) => left.start - right.start || right.end - left.end)
+  return children.sort((left, right) => left.start - right.start || right.end - left.end || Number(right.key === 'imported') - Number(left.key === 'imported'))
 }
 
 function createTokenFinder (tokens) {
@@ -104,7 +104,7 @@ function attachSpacing (tree, source, tokens, options) {
       const sectionBefore = (index) => {
         const start = index === 0 ? node.start : parts[index - 1].end
         const end = index === parts.length ? node.end : parts[index].start
-        return index === 0 && node.type !== 'Program' ? [] : readTrivia(source, start, end, position)
+        return index === 0 && node.type !== 'Program' ? [] : readSpacing(source, start, end, position)
       }
       node.spacing = describe(node, parts, sectionBefore)
       if (node.type === 'Program') node.spacing.end = sectionBefore(parts.length)

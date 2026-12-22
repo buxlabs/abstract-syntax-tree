@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* fix: `generate` left out the comments between `type` and the name of an import in a tree that keeps whitespace
+* add: `find`, `has`, `count`, `first`, `last` and `each` see the `Comment` and `Whitespace` nodes of a tree that keeps whitespace
 * add: `typescript` option of `parse` that reads TypeScript, also together with `whitespace`, and support for it in `generate`, `scope`, `rename`, `prune`, `graph`, `bundle`, `metrics`, `serialize` and `template`
 * add: `functions` option of `metrics` that measures the complexity and depth of every function on its own
 * fix: `generate` wrote a number too large for a double as `null`

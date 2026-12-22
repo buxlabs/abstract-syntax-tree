@@ -17,7 +17,7 @@ function endOfWhitespace (source, from, end) {
   return index
 }
 
-function readTrivia (source, start, end, position) {
+function readSpacing (source, start, end, position) {
   const nodes = []
   let index = start
   while (index < end) {
@@ -42,4 +42,4 @@ function readTrivia (source, start, end, position) {
   return nodes
 }
 
-module.exports = { readTrivia }
+module.exports = { readSpacing }

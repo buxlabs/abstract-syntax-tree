@@ -61,3 +61,14 @@ for (const [name, source, callback, expected] of cases) {
     assert.strictEqual(change(source, callback), expected)
   })
 }
+
+for (const source of [
+  'import { type /*x*/Foo } from "bar"',
+  'import { type /*x*/Foo /*y*/ as /*z*/ Bar } from "bar"',
+  'export { type /*x*/Foo } from "bar"',
+  'export { type /*x*/Foo /*y*/ as /*z*/ Bar } from "bar"',
+]) {
+  test(`typescript: keeps comments after type in ${source}`, () => {
+    assert.strictEqual(change(source, () => {}), source)
+  })
+}

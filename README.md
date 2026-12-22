@@ -210,6 +210,14 @@ The following selectors are supported:
 - node attribute existence (`[name]`)
 - wildcard (`*`)
 
+Comments and whitespace of a tree parsed with the `whitespace` option are found by their type, `Comment` or `Whitespace`, in the order of the source. The wildcard leaves them out.
+
+```js
+const { parse, find } = require("abstract-syntax-tree")
+const tree = parse("const a = 1 // foo", { whitespace: true })
+console.log(find(tree, "Comment")) // [ { type: 'Comment', kind: 'line', value: ' foo' } ]
+```
+
 ```js
 const { parse, find } = require("abstract-syntax-tree")
 const source = "const answer = 42"
