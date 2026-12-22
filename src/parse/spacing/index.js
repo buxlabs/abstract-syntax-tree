@@ -27,6 +27,18 @@ function isNode (value) {
   return value !== null && typeof value === 'object' && typeof value.type === 'string'
 }
 
+function importedFirst (left, right) {
+  if (left.key === 'imported') return -1
+  if (right.key === 'imported') return 1
+  return 0
+}
+
+function bySourceOrder (left, right) {
+  if (left.start !== right.start) return left.start - right.start
+  if (left.end !== right.end) return right.end - left.end
+  return importedFirst(left, right)
+}
+
 function childrenOf (node) {
   const children = []
   for (const key of Object.keys(node)) {
@@ -39,7 +51,7 @@ function childrenOf (node) {
       children.push({ key, node: value, start: value.start, end: value.end })
     }
   }
-  return children.sort((left, right) => left.start - right.start || right.end - left.end || Number(right.key === 'imported') - Number(left.key === 'imported'))
+  return children.sort(bySourceOrder)
 }
 
 function createTokenFinder (tokens) {
