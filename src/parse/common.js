@@ -8,9 +8,7 @@ function matchOrInsertSemicolon (parser, context) {
     parser.report(Errors.UnexpectedToken, KeywordDescTable[parser.getToken() & Token.Type])
   }
 
-  if (!consumeOpt(parser, context, Token.Semicolon)) {
-    parser.options.onInsertedSemicolon?.(parser.startIndex)
-  }
+  consumeOpt(parser, context, Token.Semicolon)
 }
 
 function isValidStrictMode (parser, index, tokenIndex, tokenValue) {

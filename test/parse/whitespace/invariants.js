@@ -3,6 +3,7 @@ const assert = require("node:assert")
 const fs = require("node:fs")
 const path = require("node:path")
 const { parse } = require("../../..")
+const { parseSource } = require("../../../src/parse/parseSource")
 const catalog = require("../../whitespace/catalog")
 
 const root = path.join(__dirname, "../../..")
@@ -31,12 +32,8 @@ function sectionsOf(spacing) {
 
 function read(source) {
   const tokens = []
-  const tree = parse(source, {
-    ...catalog.options,
-    whitespace: true,
-    ranges: true,
-    onToken: (type, start, end) => tokens.push({ start, end }),
-  })
+  parseSource(source, { ...catalog.options, preserveParens: true, lexical: true }, tokens)
+  const tree = parse(source, { ...catalog.options, whitespace: true, ranges: true })
   const nodes = catalog.nodesOf(tree).filter((node) => node.spacing)
   return { tokens, nodes }
 }

@@ -112,8 +112,6 @@ Parse method turns source code, read as a module, into an [estree](https://githu
 - `typescript` reads TypeScript when set to `true`, see [TypeScript](#typescript)
 - `whitespace` keeps whitespace and comments as `Whitespace` and `Comment` nodes in the `spacing` of every node when set to `true`, together with raw text and parentheses, so that `generate` writes the source back character for character
 - `validateRegex` checks the pattern of regular expressions, `true` by default
-- `onToken` is called, or filled if it is an array, for every token
-- `onInsertedSemicolon` is called with the position of every semicolon that was inserted automatically
 
 ```js
 const { parse } = require("abstract-syntax-tree")

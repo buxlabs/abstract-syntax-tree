@@ -1,14 +1,13 @@
 const { AssignmentTargetKind, DestructuringKind, Flags } = require('./constants')
 const { Errors, ParseError } = require('./errors')
 const { Features } = require('./features')
-const { convertTokenType } = require('./lexer')
 const { normalizeOptions } = require('./options')
 const { Token } = require('./token')
 const { PrivateScope } = require('./PrivateScope')
 const { Scope } = require('./Scope')
 
 class Parser {
-  lastOnToken = null
+  lastToken = null
 
   options
 
@@ -77,17 +76,14 @@ class Parser {
 
   leadingDecorators = { decorators: [] }
 
-  constructor (source, rawOptions = {}) {
+  constructor (source, rawOptions = {}, tokens = undefined) {
     this.source = source
+    this.tokens = tokens
     this.end = source.length
     this.currentChar = source.charCodeAt(0)
     this.options = normalizeOptions(rawOptions)
     this.features = this.options.features
     this.typescript = Boolean(this.options.typescript)
-
-    if (Array.isArray(this.options.onToken)) {
-      this.options.onToken = pushToken(this.options.onToken, this.options)
-    }
   }
 
   getToken () {
@@ -97,33 +93,23 @@ class Parser {
   setToken (value, replaceLast = false) {
     this.token = value
 
-    const { onToken } = this.options
+    if (this.tokens) this.recordToken(value, replaceLast)
 
-    if (onToken) {
-      if (value !== Token.EOF) {
-        const loc = {
-          start: {
-            line: this.tokenLine,
-            column: this.tokenColumn
-          },
-          end: {
-            line: this.line,
-            column: this.column
-          }
-        }
-
-        if (!replaceLast && this.lastOnToken) {
-          onToken(...this.lastOnToken)
-        }
-        this.lastOnToken = [convertTokenType(value), this.tokenIndex, this.index, loc]
-      } else {
-        if (this.lastOnToken) {
-          onToken(...this.lastOnToken)
-          this.lastOnToken = null
-        }
-      }
-    }
     return value
+  }
+
+  recordToken (value, replaceLast) {
+    if (value === Token.EOF) {
+      this.flushToken()
+      return
+    }
+    if (!replaceLast) this.flushToken()
+    this.lastToken = { start: this.tokenIndex, end: this.index }
+  }
+
+  flushToken () {
+    if (this.lastToken) this.tokens.push(this.lastToken)
+    this.lastToken = null
   }
 
   get tokenStart () {
@@ -228,27 +214,6 @@ function copyOf (value) {
   return copy
 }
 
-function pushToken (tokens, options) {
-  return function (type, start, end, loc) {
-    const token = {
-      token: type
-    }
-
-    const { ranges } = options
-    if (ranges) {
-      if (ranges.start) token.start = start
-      if (ranges.end) token.end = end
-      if (ranges.range) token.range = [start, end]
-    }
-
-    if (options.loc) {
-      token.loc = loc
-    }
-    tokens.push(token)
-  }
-}
-
 module.exports = {
   Parser,
-  pushToken
 }

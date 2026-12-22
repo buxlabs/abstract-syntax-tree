@@ -6,19 +6,6 @@ const { parse } = AbstractSyntaxTree
 
 const cases = Object.entries(catalog.cases).map(([label, [text]]) => [label, catalog.numbered(text)])
 
-function recorded(source, options) {
-  const tokens = []
-  const semicolons = []
-  parse(source, {
-    ...catalog.options,
-    ...options,
-    loc: true,
-    onToken: (...details) => tokens.push(details),
-    onInsertedSemicolon: (position) => semicolons.push(position),
-  })
-  return { tokens, semicolons }
-}
-
 test("parse: leaves spacing out by default", () => {
   for (const [label, source] of cases) {
     const nodes = catalog.nodesOf(parse(source, { ...catalog.options, ranges: true }))
@@ -56,12 +43,6 @@ test("parse: positions no whitespace or comment unless asked", () => {
     { type: "Whitespace", value: " " },
     { type: "Comment", kind: "block", value: "a" },
   ])
-})
-
-test("parse: reports the same tokens and semicolons with whitespace", () => {
-  for (const [label, source] of cases) {
-    assert.deepStrictEqual(recorded(source, { whitespace: true }), recorded(source, { preserveParens: true }), label)
-  }
 })
 
 test("parse: keeps whitespace without the jsx and next options", () => {
@@ -112,15 +93,4 @@ test("parse: passes the whitespace option through the constructor", () => {
 
 test("parse: passes the whitespace option through the static method", () => {
   assert.ok(AbstractSyntaxTree.parse(" a ", { whitespace: true }).spacing)
-})
-
-test("parse: fills an array of tokens the same with whitespace", () => {
-  const collected = (options) => {
-    const onToken = []
-    parse("/*a*/ b ( c ) // d", { ...options, ranges: true, onToken })
-    return onToken
-  }
-  const onToken = collected({ whitespace: true })
-  assert.deepStrictEqual(onToken, collected({ preserveParens: true }))
-  assert.strictEqual(onToken.length, 4)
 })

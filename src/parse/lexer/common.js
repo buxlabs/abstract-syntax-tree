@@ -1,6 +1,5 @@
 const { Chars } = require('../chars')
 const { Flags } = require('../constants')
-const { Token } = require('../token')
 
 const LexerState = {
   None: 0,
@@ -64,31 +63,6 @@ function toHex (code) {
   return code < Chars.UpperA ? code - Chars.Zero : (code - Chars.UpperA + 10) & 0xf
 }
 
-function convertTokenType (t) {
-  switch (t) {
-    case Token.NumericLiteral:
-      return 'NumericLiteral'
-    case Token.StringLiteral:
-      return 'StringLiteral'
-    case Token.FalseKeyword:
-    case Token.TrueKeyword:
-      return 'BooleanLiteral'
-    case Token.NullKeyword:
-      return 'NullLiteral'
-    case Token.RegularExpression:
-      return 'RegularExpression'
-    case Token.TemplateContinuation:
-    case Token.TemplateSpan:
-    case Token.Template:
-      return 'TemplateLiteral'
-    default:
-      if ((t & Token.IsIdentifier) === Token.IsIdentifier) return 'Identifier'
-      if ((t & Token.Keyword) === Token.Keyword) return 'Keyword'
-
-      return 'Punctuator'
-  }
-}
-
 module.exports = {
   LexerState,
   NumberKind,
@@ -97,6 +71,5 @@ module.exports = {
   consumeLineFeed,
   scanNewLine,
   isExoticECMAScriptWhitespace,
-  toHex,
-  convertTokenType
+  toHex
 }

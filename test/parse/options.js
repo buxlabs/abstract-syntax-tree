@@ -13,12 +13,6 @@ function commentsIn(source, options) {
   return find(parse(source, { ...options, whitespace: true }), "Comment")
 }
 
-function tokensIn(source, options) {
-  const tokens = []
-  parse(source, { ...options, onToken: tokens })
-  return tokens
-}
-
 test("parse: adds no positions by default", () => {
   assert.deepStrictEqual(first("a").expression, { type: "Identifier", name: "a" })
 })
@@ -163,60 +157,6 @@ test("parse: adds positions to comments", () => {
 test("parse: rejects html comments, even with webcompat", () => {
   assert.throws(() => parse("<!-- a"), SyntaxError)
   assert.throws(() => parse("<!-- a", { webcompat: true }), SyntaxError)
-})
-
-test("parse: collects token kinds into an array", () => {
-  assert.deepStrictEqual(
-    tokensIn('x = ["s", true, null, 1, `a`, class {}, /b/]').map((token) => token.token),
-    [
-      "Identifier",
-      "Punctuator",
-      "Punctuator",
-      "StringLiteral",
-      "Punctuator",
-      "BooleanLiteral",
-      "Punctuator",
-      "NullLiteral",
-      "Punctuator",
-      "NumericLiteral",
-      "Punctuator",
-      "TemplateLiteral",
-      "Punctuator",
-      "Keyword",
-      "Punctuator",
-      "Punctuator",
-      "Punctuator",
-      "RegularExpression",
-      "Punctuator",
-    ]
-  )
-})
-
-test("parse: adds positions to collected tokens", () => {
-  assert.deepStrictEqual(tokensIn("a", { ranges: true, loc: true }), [
-    {
-      token: "Identifier",
-      start: 0,
-      end: 1,
-      range: [0, 1],
-      loc: location(1, 0, 1, 1),
-    },
-  ])
-})
-
-test("parse: reports tokens to a function", () => {
-  const calls = []
-  parse("a;", { onToken: (...values) => calls.push(values) })
-  assert.deepStrictEqual(calls, [
-    ["Identifier", 0, 1, location(1, 0, 1, 1)],
-    ["Punctuator", 1, 2, location(1, 1, 1, 2)],
-  ])
-})
-
-test("parse: reports where semicolons were inserted", () => {
-  const positions = []
-  parse("a\nb++\n{ c }\nd;", { onInsertedSemicolon: (position) => positions.push(position) })
-  assert.deepStrictEqual(positions, [1, 5, 9])
 })
 
 test("parse: keeps parentheses with preserveParens", () => {

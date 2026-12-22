@@ -24,7 +24,7 @@ function save (parser) {
     currentChar: parser.currentChar,
     assignable: parser.assignable,
     destructible: parser.destructible,
-    lastOnToken: parser.lastOnToken,
+    lastToken: parser.lastToken,
     strictReservedRange: parser.strictReservedRange,
     firstAwaitLocation: parser.firstAwaitLocation,
     firstYieldLocation: parser.firstYieldLocation,
@@ -33,16 +33,14 @@ function save (parser) {
   }
 }
 
-function restore (parser, saved) {
+function restore (parser, saved, tokenCount) {
   Object.assign(parser, saved)
+  if (parser.tokens) parser.tokens.length = tokenCount
 }
 
 function attempt (parser, run) {
   const saved = save(parser)
-  const { options } = parser
-  const { onToken } = options
-  const events = []
-  if (onToken) options.onToken = (...values) => events.push([onToken, values])
+  const tokenCount = parser.tokens?.length
   const limit = Error.stackTraceLimit
   Error.stackTraceLimit = 0
   let result = null
@@ -52,21 +50,17 @@ function attempt (parser, run) {
     if (!(error instanceof SyntaxError)) throw error
   } finally {
     Error.stackTraceLimit = limit
-    if (onToken) options.onToken = onToken
   }
   if (result === null || result === false) {
-    restore(parser, saved)
+    restore(parser, saved, tokenCount)
     return null
   }
-  for (const [listener, values] of events) listener(...values)
   return result
 }
 
 function lookahead (parser, run) {
   const saved = save(parser)
-  const { options } = parser
-  const { onToken } = options
-  if (onToken) options.onToken = () => {}
+  const tokenCount = parser.tokens?.length
   const limit = Error.stackTraceLimit
   Error.stackTraceLimit = 0
   try {
@@ -76,8 +70,7 @@ function lookahead (parser, run) {
     return false
   } finally {
     Error.stackTraceLimit = limit
-    if (onToken) options.onToken = onToken
-    restore(parser, saved)
+    restore(parser, saved, tokenCount)
   }
 }
 
@@ -112,12 +105,7 @@ function splitToken (parser, context, token) {
   parser.line = parser.tokenLine
   parser.column = parser.tokenColumn + 1
   parser.currentChar = parser.source.charCodeAt(parser.index)
-  if (parser.lastOnToken) {
-    parser.lastOnToken = ['Punctuator', parser.tokenIndex, parser.index, {
-      start: { line: parser.tokenLine, column: parser.tokenColumn },
-      end: { line: parser.line, column: parser.column }
-    }]
-  }
+  if (parser.lastToken) parser.lastToken = { start: parser.tokenIndex, end: parser.index }
   parser.token = token
   nextToken(parser, context)
 }

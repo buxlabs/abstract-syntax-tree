@@ -1,6 +1,7 @@
 const test = require("node:test")
 const assert = require("node:assert")
 const { parse, find, has, count, first, last } = require("../..")
+const { parseSource } = require("../../src/parse/parseSource")
 
 const values = (nodes) => nodes.map((node) => node.value)
 
@@ -64,8 +65,9 @@ test("find: leaves comments out of the wildcard", () => {
 test("find: a comment put before any token", () => {
   for (const { options, sources } of require("../typescript/cases").features) {
     for (const source of sources) {
-      const starts = []
-      parse(source, { ...options, onToken: (type, start) => starts.push(start) })
+      const tokens = []
+      parseSource(source, { ...options, lexical: true }, tokens)
+      const starts = tokens.map((token) => token.start)
       const original = values(find(parse(source, { ...options, whitespace: true }), "Comment"))
       for (const start of new Set([...starts, source.length])) {
         const text = source.slice(0, start) + "/*x*/" + source.slice(start)

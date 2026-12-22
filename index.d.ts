@@ -13,7 +13,6 @@ interface ParseOptions {
   loc?: boolean
   ranges?: boolean
   jsx?: boolean
-  onToken?: ((token: any) => void) | any[]
   next?: boolean
   directives?: boolean
   preserveParens?: boolean
@@ -23,7 +22,6 @@ interface ParseOptions {
   typescript?: boolean
   source?: string
   validateRegex?: boolean
-  onInsertedSemicolon?: ((position: number) => void)
 }
 
 interface GenerateOptions {

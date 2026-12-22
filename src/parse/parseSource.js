@@ -11,8 +11,8 @@ const typescript = require('./typescript')
 const { createArrowHeadParsingScope, ScopeKind } = require('./Scope')
 const { descKeywordTable, KeywordDescTable, Token } = require('./token')
 
-function parseSource (source, rawOptions = {}) {
-  const parser = new Parser(source, rawOptions)
+function parseSource (source, rawOptions = {}, tokens = undefined) {
+  const parser = new Parser(source, rawOptions, tokens)
 
   skipHashBang(parser)
 
@@ -838,9 +838,7 @@ function parseDoWhileStatement (parser, context, scope, privateScope, labels) {
   consume(parser, context | Context.AllowRegExp, Token.LeftParen)
   const test = parseExpressions(parser, context, privateScope, 0, 1, parser.tokenStart)
   consume(parser, context | Context.AllowRegExp, Token.RightParen)
-  if (!consumeOpt(parser, context | Context.AllowRegExp, Token.Semicolon)) {
-    parser.options.onInsertedSemicolon?.(parser.startIndex)
-  }
+  consumeOpt(parser, context | Context.AllowRegExp, Token.Semicolon)
   return parser.finishNode(
     {
       type: 'DoWhileStatement',
