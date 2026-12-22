@@ -85,10 +85,6 @@ class Parser {
     this.features = this.options.features
     this.typescript = Boolean(this.options.typescript)
 
-    if (Array.isArray(this.options.onComment)) {
-      this.options.onComment = pushComment(this.options.onComment, this.options)
-    }
-
     if (Array.isArray(this.options.onToken)) {
       this.options.onToken = pushToken(this.options.onToken, this.options)
     }
@@ -232,26 +228,6 @@ function copyOf (value) {
   return copy
 }
 
-function pushComment (comments, options) {
-  return function (type, value, start, end, loc) {
-    const comment = {
-      type,
-      value
-    }
-
-    const { ranges } = options
-    if (ranges) {
-      if (ranges.start) comment.start = start
-      if (ranges.end) comment.end = end
-      if (ranges.range) comment.range = [start, end]
-    }
-    if (options.loc) {
-      comment.loc = loc
-    }
-    comments.push(comment)
-  }
-}
-
 function pushToken (tokens, options) {
   return function (type, start, end, loc) {
     const token = {
@@ -274,6 +250,5 @@ function pushToken (tokens, options) {
 
 module.exports = {
   Parser,
-  pushComment,
   pushToken
 }

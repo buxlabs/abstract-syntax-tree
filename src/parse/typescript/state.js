@@ -40,10 +40,9 @@ function restore (parser, saved) {
 function attempt (parser, run) {
   const saved = save(parser)
   const { options } = parser
-  const { onToken, onComment } = options
+  const { onToken } = options
   const events = []
   if (onToken) options.onToken = (...values) => events.push([onToken, values])
-  if (onComment) options.onComment = (...values) => events.push([onComment, values])
   const limit = Error.stackTraceLimit
   Error.stackTraceLimit = 0
   let result = null
@@ -54,7 +53,6 @@ function attempt (parser, run) {
   } finally {
     Error.stackTraceLimit = limit
     if (onToken) options.onToken = onToken
-    if (onComment) options.onComment = onComment
   }
   if (result === null || result === false) {
     restore(parser, saved)
@@ -67,9 +65,8 @@ function attempt (parser, run) {
 function lookahead (parser, run) {
   const saved = save(parser)
   const { options } = parser
-  const { onToken, onComment } = options
+  const { onToken } = options
   if (onToken) options.onToken = () => {}
-  if (onComment) options.onComment = () => {}
   const limit = Error.stackTraceLimit
   Error.stackTraceLimit = 0
   try {
@@ -80,7 +77,6 @@ function lookahead (parser, run) {
   } finally {
     Error.stackTraceLimit = limit
     if (onToken) options.onToken = onToken
-    if (onComment) options.onComment = onComment
     restore(parser, saved)
   }
 }

@@ -18,18 +18,15 @@ function isAllowed(comment) {
 }
 
 function commentsIn(file) {
-  const comments = []
-  AbstractSyntaxTree.parse(fs.readFileSync(path.join(root, file), "utf8"), {
+  const tree = AbstractSyntaxTree.parse(fs.readFileSync(path.join(root, file), "utf8"), {
     next: true,
     jsx: true,
     loc: true,
-    onComment: (type, value, start, end, location) => {
-      comments.push({ value, line: location.start.line })
-    },
+    whitespace: true,
   })
-  return comments
+  return AbstractSyntaxTree.find(tree, "Comment")
     .filter((comment) => !isAllowed(comment))
-    .map((comment) => `${file}:${comment.line}`)
+    .map((comment) => `${file}:${comment.loc.start.line}`)
 }
 
 function commentsInDeclarations(file) {

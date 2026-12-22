@@ -7,18 +7,16 @@ const { parse } = AbstractSyntaxTree
 const cases = Object.entries(catalog.cases).map(([label, [text]]) => [label, catalog.numbered(text)])
 
 function recorded(source, options) {
-  const comments = []
   const tokens = []
   const semicolons = []
   parse(source, {
     ...catalog.options,
     ...options,
     loc: true,
-    onComment: (...details) => comments.push(details),
     onToken: (...details) => tokens.push(details),
     onInsertedSemicolon: (position) => semicolons.push(position),
   })
-  return { comments, tokens, semicolons }
+  return { tokens, semicolons }
 }
 
 test("parse: leaves spacing out by default", () => {
@@ -60,7 +58,7 @@ test("parse: positions no whitespace or comment unless asked", () => {
   ])
 })
 
-test("parse: reports the same comments, tokens and semicolons with whitespace", () => {
+test("parse: reports the same tokens and semicolons with whitespace", () => {
   for (const [label, source] of cases) {
     assert.deepStrictEqual(recorded(source, { whitespace: true }), recorded(source, { preserveParens: true }), label)
   }
@@ -116,15 +114,13 @@ test("parse: passes the whitespace option through the static method", () => {
   assert.ok(AbstractSyntaxTree.parse(" a ", { whitespace: true }).spacing)
 })
 
-test("parse: fills arrays of comments and tokens the same with whitespace", () => {
+test("parse: fills an array of tokens the same with whitespace", () => {
   const collected = (options) => {
-    const onComment = []
     const onToken = []
-    parse("/*a*/ b ( c ) // d", { ...options, ranges: true, onComment, onToken })
-    return { onComment, onToken }
+    parse("/*a*/ b ( c ) // d", { ...options, ranges: true, onToken })
+    return onToken
   }
-  const { onComment, onToken } = collected({ whitespace: true })
-  assert.deepStrictEqual({ onComment, onToken }, collected({ preserveParens: true }))
-  assert.strictEqual(onComment.length, 2)
+  const onToken = collected({ whitespace: true })
+  assert.deepStrictEqual(onToken, collected({ preserveParens: true }))
   assert.strictEqual(onToken.length, 4)
 })

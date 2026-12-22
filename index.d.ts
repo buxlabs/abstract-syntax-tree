@@ -13,7 +13,6 @@ interface ParseOptions {
   loc?: boolean
   ranges?: boolean
   jsx?: boolean
-  onComment?: ((type: string, value: string, start: number, end: number) => void) | any[]
   onToken?: ((token: any) => void) | any[]
   next?: boolean
   directives?: boolean

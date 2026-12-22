@@ -1,6 +1,6 @@
 const { normalizeOptions } = require('./options')
 const { parseSource } = require('./parseSource')
-const { pushComment, pushToken } = require('./Parser')
+const { pushToken } = require('./Parser')
 const { attachSpacing } = require('./spacing')
 
 function listenerOf (listener, push, options) {
@@ -16,7 +16,6 @@ function parseWithSpacing (source, options) {
     raw: true,
     preserveParens: true,
     ranges: true,
-    onComment: listenerOf(options.onComment, pushComment, requested),
     onToken: (type, start, end, location) => {
       tokens.push({ start, end })
       if (onToken) onToken(type, start, end, location)

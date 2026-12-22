@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert")
-const { parse } = require("../..")
+const { parse, find } = require("../..")
 
 const first = (source, options) => parse(source, options).body[0]
 
@@ -10,9 +10,7 @@ const location = (startLine, startColumn, endLine, endColumn) => ({
 })
 
 function commentsIn(source, options) {
-  const comments = []
-  parse(source, { ...options, onComment: comments })
-  return comments
+  return find(parse(source, { ...options, whitespace: true }), "Comment")
 }
 
 function tokensIn(source, options) {
@@ -140,18 +138,19 @@ test("parse: reads import attributes", () => {
   ])
 })
 
-test("parse: collects comments into an array", () => {
+test("parse: finds every kind of comment", () => {
   assert.deepStrictEqual(commentsIn("#!a\n// b\n/* c\n */ d"), [
-    { type: "HashbangComment", value: "a" },
-    { type: "SingleLine", value: " b" },
-    { type: "MultiLine", value: " c\n " },
+    { type: "Comment", kind: "hashbang", value: "a" },
+    { type: "Comment", kind: "line", value: " b" },
+    { type: "Comment", kind: "block", value: " c\n " },
   ])
 })
 
-test("parse: adds positions to collected comments", () => {
+test("parse: adds positions to comments", () => {
   assert.deepStrictEqual(commentsIn("// a", { ranges: true, loc: true }), [
     {
-      type: "SingleLine",
+      type: "Comment",
+      kind: "line",
       value: " a",
       start: 0,
       end: 4,
@@ -159,12 +158,6 @@ test("parse: adds positions to collected comments", () => {
       loc: location(1, 0, 1, 4),
     },
   ])
-})
-
-test("parse: reports comments to a function", () => {
-  const calls = []
-  parse("/*a*/", { onComment: (...values) => calls.push(values) })
-  assert.deepStrictEqual(calls, [["MultiLine", "a", 0, 5, location(1, 0, 1, 5)]])
 })
 
 test("parse: rejects html comments, even with webcompat", () => {

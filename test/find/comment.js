@@ -4,6 +4,15 @@ const { parse, find, has, count, first, last } = require("../..")
 
 const values = (nodes) => nodes.map((node) => node.value)
 
+function attempt(source, options) {
+  try {
+    return parse(source, options)
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
+
 test("find: comments of a tree with whitespace", () => {
   const tree = parse("// a\nf(/* b */ x) // c", { whitespace: true })
   assert.deepStrictEqual(values(find(tree, "Comment")), [" a", " b ", " c"])
@@ -52,12 +61,20 @@ test("find: leaves comments out of the wildcard", () => {
   assert.deepStrictEqual(find(tree, "*").map((node) => node.type), ["Program", "ExpressionStatement", "Identifier"])
 })
 
-test("find: the same comments that onComment reports", () => {
-  const catalogs = [require("../typescript/cases").features.flatMap(({ options, sources }) => sources.map((source) => ({ source, options })))]
-  for (const { source, options } of catalogs.flat()) {
-    const reported = []
-    parse(source, { ...options, onComment: (type, value) => reported.push(value) })
-    assert.deepStrictEqual(values(find(parse(source, { ...options, whitespace: true }), "Comment")), reported, source)
+test("find: a comment put before any token", () => {
+  for (const { options, sources } of require("../typescript/cases").features) {
+    for (const source of sources) {
+      const starts = []
+      parse(source, { ...options, onToken: (type, start) => starts.push(start) })
+      const original = values(find(parse(source, { ...options, whitespace: true }), "Comment"))
+      for (const start of new Set([...starts, source.length])) {
+        const text = source.slice(0, start) + "/*x*/" + source.slice(start)
+        const tree = attempt(text, { ...options, whitespace: true })
+        if (!tree || find(tree, "JSXText").some((node) => node.value.includes("/*x*/"))) continue
+        const found = values(find(tree, "Comment"))
+        assert.deepStrictEqual([...found].sort(), [...original, "x"].sort(), text)
+      }
+    }
   }
 })
 

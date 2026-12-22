@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* remove: `onComment` option of `parse`, use `find(parse(source, { whitespace: true }), "Comment")` instead, where `kind` is `line`, `block` or `hashbang`
 * edit: `parse` reads shorthand properties, imports and exports much faster
 * fix: `generate` left out the comments between `type` and the name of an import in a tree that keeps whitespace
 * add: `find`, `has`, `count`, `first`, `last` and `each` see the `Comment` and `Whitespace` nodes of a tree that keeps whitespace

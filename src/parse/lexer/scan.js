@@ -3,7 +3,7 @@ const { Context, Flags } = require('../constants')
 const { Errors } = require('../errors')
 const { Token } = require('../token')
 const { isIDStart } = require('../unicode')
-const { CommentType, skipMultiLineComment, skipSingleLineComment } = require('./comments')
+const { skipMultiLineComment, skipSingleLineComment } = require('./comments')
 const { advanceChar, consumeLineFeed, consumePossibleSurrogatePair, isExoticECMAScriptWhitespace, LexerState, NumberKind, scanNewLine } = require('./common')
 const { scanIdentifier, scanIdentifierSlowCase, scanPrivateIdentifier, scanUnicodeIdentifier } = require('./identifier')
 const { scanNumber } = require('./numeric')
@@ -345,7 +345,7 @@ function scanSingleToken (parser, context, state) {
             const ch = parser.currentChar
             if (ch === Chars.Slash) {
               advanceChar(parser)
-              state = skipSingleLineComment(parser, source, state, CommentType.Single, parser.tokenStart)
+              state = skipSingleLineComment(parser, source, state)
               continue
             }
             if (ch === Chars.Asterisk) {

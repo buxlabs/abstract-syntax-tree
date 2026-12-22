@@ -3,25 +3,16 @@ const { Errors } = require('../errors')
 const { CharFlags, CharTypes } = require('./charClassifier')
 const { advanceChar, consumeLineFeed, LexerState, scanNewLine } = require('./common')
 
-const CommentType = {
-  Single: 0,
-  Multi: 1,
-  HashBang: 2
-}
-
-const CommentTypes = ['SingleLine', 'MultiLine', 'HashbangComment']
-
 function skipHashBang (parser) {
   const { source } = parser
   if (parser.currentChar === Chars.Hash && source.charCodeAt(parser.index + 1) === Chars.Exclamation) {
     advanceChar(parser)
     advanceChar(parser)
-    skipSingleLineComment(parser, source, LexerState.None, CommentType.HashBang, parser.tokenStart)
+    skipSingleLineComment(parser, source, LexerState.None)
   }
 }
 
-function skipSingleLineComment (parser, source, state, type, start) {
-  const { index } = parser
+function skipSingleLineComment (parser, source, state) {
   parser.tokenIndex = parser.index
   parser.tokenLine = parser.line
   parser.tokenColumn = parser.column
@@ -41,30 +32,10 @@ function skipSingleLineComment (parser, source, state, type, start) {
     parser.tokenLine = parser.line
     parser.tokenColumn = parser.column
   }
-  if (parser.options.onComment) {
-    const loc = {
-      start: {
-        line: start.line,
-        column: start.column
-      },
-      end: {
-        line: parser.tokenLine,
-        column: parser.tokenColumn
-      }
-    }
-    parser.options.onComment(
-      CommentTypes[type & 0xff],
-      source.slice(index, parser.tokenIndex),
-      start.index,
-      parser.tokenIndex,
-      loc
-    )
-  }
   return state | LexerState.NewLine
 }
 
 function skipMultiLineComment (parser, source, state) {
-  const { index } = parser
   while (parser.index < parser.end) {
     if (parser.currentChar < 0x2b) {
       let skippedOneAsterisk = false
@@ -72,25 +43,6 @@ function skipMultiLineComment (parser, source, state) {
         skippedOneAsterisk = true
         if (advanceChar(parser) === Chars.Slash) {
           advanceChar(parser)
-          if (parser.options.onComment) {
-            const loc = {
-              start: {
-                line: parser.tokenLine,
-                column: parser.tokenColumn
-              },
-              end: {
-                line: parser.line,
-                column: parser.column
-              }
-            }
-            parser.options.onComment(
-              CommentTypes[CommentType.Multi & 0xff],
-              source.slice(index, parser.index - 2),
-              index - 2,
-              parser.index,
-              loc
-            )
-          }
           parser.tokenIndex = parser.index
           parser.tokenLine = parser.line
           parser.tokenColumn = parser.column
@@ -124,7 +76,6 @@ function skipMultiLineComment (parser, source, state) {
 }
 
 module.exports = {
-  CommentType,
   skipHashBang,
   skipSingleLineComment,
   skipMultiLineComment
