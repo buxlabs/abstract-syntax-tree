@@ -1527,7 +1527,7 @@ To:
 
 ## Browser
 
-The library is not intended to work inside of a browser. This might change in the future, but it's a bigger lift, pretty time consuming. For now, consider exposing and using an API endpoint instead.
+The library has no dependencies and works in the browser with a bundler which understands CommonJS. `abstract-syntax-tree/fs` reads from disk, so it is for Node.js only.
 
 ## Maintainers
 

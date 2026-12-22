@@ -82,7 +82,7 @@ function toAST(obj) {
     }
   }
 
-  if (Buffer.isBuffer(obj)) {
+  if (typeof Buffer !== "undefined" && Buffer.isBuffer(obj)) {
     return newInstance("Buffer", [
       new Literal(obj.toString("base64")),
       new Literal("base64"),
