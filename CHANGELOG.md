@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* remove: `comments` option of `generate` and writing the `comments` and `trailingComments` of nodes, comments are written only from the `spacing` of a tree that keeps whitespace
 * remove: `onToken` and `onInsertedSemicolon` options of `parse`
 * remove: `onComment` option of `parse`, use `find(parse(source, { whitespace: true }), "Comment")` instead, where `kind` is `line`, `block` or `hashbang`
 * edit: `parse` reads shorthand properties, imports and exports much faster

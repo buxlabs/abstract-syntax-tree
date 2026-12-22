@@ -108,15 +108,6 @@ test("generate: maps positions while writing to an output stream", () => {
   assert.strictEqual(mappings.length, 1)
 })
 
-test("generate: moves to the next line after a line comment", () => {
-  const mappings = []
-  const sourceMap = { addMapping: ({ generated }) => mappings.push([generated.line, generated.column]) }
-  const tree = parse("a", { loc: true })
-  tree.body[0].comments = [{ type: "Line", value: "b", loc: tree.body[0].loc }]
-  generate(tree, { sourceMap, comments: true, lineEnd: "\r\n" })
-  assert.deepStrictEqual(mappings, [[2, 0]])
-})
-
 const builtIn = require("../../src/generate/generator")
 
 for (const [type, code, expected] of [

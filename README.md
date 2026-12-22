@@ -169,7 +169,6 @@ Generate method turns a tree back into source code, including JSX nodes. It acce
 - `indent` is the string used for one level of indentation, two spaces by default
 - `lineEnd` is the string that ends a line, `"\n"` by default
 - `startingIndentLevel` is the level of indentation to start with, `0` by default
-- `comments` writes the `comments` and `trailingComments` of nodes when set to `true`
 - `quotes` is the kind of quotes to write strings in: `"single"`, `"double"`, or `"auto"`, the default, which keeps the quotes of a string that has raw text and writes any other in double quotes
 - `sourceMap` is an object whose `addMapping` method is called for every node that has a location
 - `output` is a stream to write the code to, which is then returned instead of a string

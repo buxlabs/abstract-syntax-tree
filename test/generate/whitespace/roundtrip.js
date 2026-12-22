@@ -86,7 +86,7 @@ for (const [label, source] of Object.entries(sources)) {
 
 test("generate: writes kept whitespace whatever its formatting options are", () => {
   const source = "function a () {\n\treturn b\n}\n"
-  const formatting = { indent: "    ", lineEnd: "\r\n", startingIndentLevel: 2, comments: true }
+  const formatting = { indent: "    ", lineEnd: "\r\n", startingIndentLevel: 2 }
   assert.strictEqual(generate(parse(source, options), formatting), source)
 })
 

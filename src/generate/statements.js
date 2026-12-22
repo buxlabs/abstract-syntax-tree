@@ -1,13 +1,17 @@
 const { NEEDS_PARENTHESES } = require('./precedence')
 const { writeNode, writeWrapped, assignsToObjectPattern } = require('./write')
-const { writeComments, writeLines } = require('./comments')
 const { writeDeclarations } = require('./declarations')
 
+function writeLines (state, statements, indent) {
+  for (const statement of statements) {
+    state.write(indent)
+    writeNode(state, statement)
+    state.write(state.lineEnd)
+  }
+}
+
 function Program (node, state) {
-  const indent = state.indent.repeat(state.indentLevel)
-  writeComments(state, node.comments, indent)
-  writeLines(state, node.body, indent)
-  writeComments(state, node.trailingComments, indent)
+  writeLines(state, node.body, state.indent.repeat(state.indentLevel))
 }
 
 function BlockStatement (node, state) {
@@ -16,15 +20,9 @@ function BlockStatement (node, state) {
   state.write('{')
   if (node.body?.length > 0) {
     state.write(state.lineEnd)
-    writeComments(state, node.comments, inner)
     writeLines(state, node.body, inner)
     state.write(indent)
-  } else if (state.writeComments && node.comments != null) {
-    state.write(state.lineEnd)
-    writeComments(state, node.comments, inner)
-    state.write(indent)
   }
-  writeComments(state, node.trailingComments, inner)
   state.write('}')
   state.indentLevel--
 }
@@ -113,7 +111,6 @@ function DoWhileStatement (node, state) {
 }
 
 function writeCase (state, node, indent) {
-  writeComments(state, node.comments, indent)
   if (node.test) {
     state.write(`${indent}case `)
     writeNode(state, node.test)

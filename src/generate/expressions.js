@@ -9,7 +9,6 @@ const {
   writeKey,
   assignsToObjectPattern
 } = require('./write')
-const { writeComments } = require('./comments')
 
 function writeTypeParametersOfArrow (state, node) {
   if (node.params.length !== 1 || node.params[0].constraint || node.spacing !== undefined) return writeNode(state, node)
@@ -108,14 +107,9 @@ function ArrayExpression (node, state) {
 function writeProperties (state, properties, indent) {
   properties.forEach((property, index) => {
     if (index > 0) state.write(`,${state.lineEnd}`)
-    writeComments(state, property.comments, indent)
     state.write(indent)
     writeNode(state, property)
   })
-}
-
-function hasComments (state, node) {
-  return state.writeComments && (node.comments != null || node.trailingComments != null)
 }
 
 function ObjectExpression (node, state) {
@@ -124,15 +118,8 @@ function ObjectExpression (node, state) {
   state.write('{')
   if (node.properties.length > 0) {
     state.write(state.lineEnd)
-    writeComments(state, node.comments, inner)
     writeProperties(state, node.properties, inner)
     state.write(state.lineEnd)
-    writeComments(state, node.trailingComments, inner)
-    state.write(indent)
-  } else if (hasComments(state, node)) {
-    state.write(state.lineEnd)
-    writeComments(state, node.comments, inner)
-    writeComments(state, node.trailingComments, inner)
     state.write(indent)
   }
   state.write('}')
